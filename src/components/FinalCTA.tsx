@@ -4,6 +4,7 @@ import { ArrowUpRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { CONTENT } from '../content';
 import {
   getCrmDisplay,
+  getPrimaryBookingHref,
   getPrimaryCtaLabel,
   getWhatsAppUrl,
   isPreLancamento,
@@ -82,10 +83,11 @@ export const FinalCTA: React.FC = () => {
             {pre ? CONTENT.finalCta.subtextPre : CONTENT.finalCta.subtextActive}
           </p>
 
-          {/* Direct Large Magnetic CTA Button */}
+          {/* Direct Large Magnetic CTA Button -> /agendar */}
           <div className="mt-9 w-full sm:w-auto">
             <MagneticButton
-              href={getWhatsAppUrl()}
+              href={getPrimaryBookingHref()}
+              external={false}
               size="lg"
               className="w-full sm:w-auto"
             >

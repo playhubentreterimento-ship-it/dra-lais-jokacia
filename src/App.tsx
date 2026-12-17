@@ -1,5 +1,14 @@
+// ============================================================================
+// Aplicação Principal — Dra. Laís Jokácia (Landing + Agendamento + Painel + Paciente)
+// ============================================================================
+
 import React, { useEffect } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Lenis from 'lenis';
+import { RouterProvider, matchRoutePattern, useRouter } from './lib/router';
+import { ToastProvider } from './components/ui/primitives';
+
+// Landing Page Original
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { Marquee } from './components/Marquee';
@@ -16,7 +25,37 @@ import { SectionDivider } from './components/SectionDivider';
 import { WhatsAppFloat } from './components/WhatsAppFloat';
 import { CustomCursor } from './components/CustomCursor';
 
-export const App: React.FC = () => {
+// Fluxo Público e LGPD
+import { PublicBookingPage } from './pages/public/PublicBookingPage';
+import { ManageAppointmentPage } from './pages/public/ManageAppointmentPage';
+import { PrivacyPolicyPage, TermsOfUsePage } from './pages/public/LegalPages';
+
+// Autenticação & Área do Paciente
+import {
+  PatientLoginPage,
+  PatientPortalPage,
+  StaffLoginPage,
+} from './pages/auth/AuthAndPortalPages';
+
+// Painel da Médica & Secretaria
+import { DashboardPage } from './pages/panel/DashboardPage';
+import { AgendaPage } from './pages/panel/AgendaPage';
+import { AvailabilityPage } from './pages/panel/AvailabilityPage';
+import { PatientDetailPage, PatientsPage } from './pages/panel/PatientsPages';
+import { ClinicalRecordPage, ClinicalTemplatesPage } from './pages/panel/ClinicalPages';
+import { SettingsPage, WaitlistPage } from './pages/panel/WaitlistAndSettingsPages';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
+
+const LandingHomePage: React.FC = () => {
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
@@ -51,22 +90,14 @@ export const App: React.FC = () => {
       <main>
         <Hero />
         <Marquee />
-
-        {/* Smooth editorial gradient + drawn gold line from Dark -> Cream */}
         <SectionDivider from="dark" to="cream" />
         <About />
-
-        {/* Smooth editorial gradient + drawn gold line from Cream -> Dark */}
         <SectionDivider from="cream" to="dark" />
         <Services />
         <HowItWorks />
         <OnlineConsult />
-
-        {/* Smooth editorial gradient + drawn gold line from Dark -> Cream */}
         <SectionDivider from="dark" to="cream" />
         <Content />
-
-        {/* Smooth editorial gradient + drawn gold line from Cream -> Dark */}
         <SectionDivider from="cream" to="dark" />
         <Recognize />
         <FAQ />
@@ -76,6 +107,95 @@ export const App: React.FC = () => {
       <Footer />
       <WhatsAppFloat />
     </div>
+  );
+};
+
+const AppRoutes: React.FC = () => {
+  const { pathname } = useRouter();
+
+  if (pathname === '/' || pathname === '') {
+    return <LandingHomePage />;
+  }
+
+  if (matchRoutePattern('/agendar', pathname)) {
+    return <PublicBookingPage />;
+  }
+
+  const manageMatch = matchRoutePattern('/consulta/:token', pathname);
+  if (manageMatch) {
+    return <ManageAppointmentPage token={manageMatch.token} />;
+  }
+
+  if (matchRoutePattern('/privacidade', pathname)) {
+    return <PrivacyPolicyPage />;
+  }
+
+  if (matchRoutePattern('/termos', pathname)) {
+    return <TermsOfUsePage />;
+  }
+
+  if (matchRoutePattern('/paciente/entrar', pathname)) {
+    return <PatientLoginPage />;
+  }
+
+  if (matchRoutePattern('/paciente', pathname)) {
+    return <PatientPortalPage />;
+  }
+
+  if (matchRoutePattern('/painel/entrar', pathname)) {
+    return <StaffLoginPage />;
+  }
+
+  if (matchRoutePattern('/painel', pathname)) {
+    return <DashboardPage />;
+  }
+
+  if (matchRoutePattern('/painel/agenda', pathname)) {
+    return <AgendaPage />;
+  }
+
+  if (matchRoutePattern('/painel/disponibilidade', pathname)) {
+    return <AvailabilityPage />;
+  }
+
+  if (matchRoutePattern('/painel/pacientes', pathname)) {
+    return <PatientsPage />;
+  }
+
+  const patientMatch = matchRoutePattern('/painel/pacientes/:id', pathname);
+  if (patientMatch) {
+    return <PatientDetailPage patientId={patientMatch.id} />;
+  }
+
+  const recordMatch = matchRoutePattern('/painel/consultas/:id/ficha', pathname);
+  if (recordMatch) {
+    return <ClinicalRecordPage appointmentId={recordMatch.id} />;
+  }
+
+  if (matchRoutePattern('/painel/modelos-ficha', pathname)) {
+    return <ClinicalTemplatesPage />;
+  }
+
+  if (matchRoutePattern('/painel/lista-espera', pathname)) {
+    return <WaitlistPage />;
+  }
+
+  if (matchRoutePattern('/painel/configuracoes', pathname)) {
+    return <SettingsPage />;
+  }
+
+  return <LandingHomePage />;
+};
+
+export const App: React.FC = () => {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <RouterProvider>
+          <AppRoutes />
+        </RouterProvider>
+      </ToastProvider>
+    </QueryClientProvider>
   );
 };
 

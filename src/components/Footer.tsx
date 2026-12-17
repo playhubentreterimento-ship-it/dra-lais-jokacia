@@ -2,6 +2,7 @@ import React from 'react';
 import { Instagram, MessageCircle, ArrowUpRight } from 'lucide-react';
 import { CONTENT } from '../content';
 import { SITE_CONFIG, getCrmDisplay, getWhatsAppUrl } from '../config';
+import { Link } from '../lib/router';
 
 export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
@@ -86,9 +87,20 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        {/* Ethical Disclaimer & Copyright */}
+        {/* Ethical Disclaimer, Legal Links & Copyright */}
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-mutedDark/75">
-          <p>{CONTENT.footer.disclaimer}</p>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
+            <p>{CONTENT.footer.disclaimer}</p>
+            <Link to="/privacidade" className="underline decoration-gold/30 hover:text-gold-light">
+              Política de Privacidade (LGPD)
+            </Link>
+            <Link to="/termos" className="underline decoration-gold/30 hover:text-gold-light">
+              Termos de Uso
+            </Link>
+            <Link to="/painel/entrar" className="hover:text-gold-light">
+              Acesso Médico
+            </Link>
+          </div>
           <p>
             © {currentYear} Dra. Laís Jokácia. {CONTENT.footer.rights}
           </p>

@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { motion, useScroll, useTransform, useReducedMotion } from 'framer-motion';
 import { ArrowDownRight, ArrowUpRight, MapPin } from 'lucide-react';
 import { CONTENT } from '../content';
-import { getHeroBadgeLabel, getPrimaryCtaLabel, getWhatsAppUrl } from '../config';
+import { getHeroBadgeLabel, getPrimaryBookingHref, getPrimaryCtaLabel } from '../config';
 import { MagneticButton } from './MagneticButton';
 import { StarOrnament } from './StarOrnament';
 
@@ -225,7 +225,8 @@ export const Hero: React.FC = () => {
               className="mt-8 flex w-full flex-col xl:flex-row xl:items-center gap-4 xl:gap-6"
             >
               <MagneticButton
-                href={getWhatsAppUrl()}
+                href={getPrimaryBookingHref()}
+                external={false}
                 size="md"
                 className="w-full sm:w-auto"
               >

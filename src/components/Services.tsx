@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, Sparkles, Check, Pill, Activity } from 'lucide-react';
 import { CONTENT, ServiceCardItem } from '../content';
-import { getWhatsAppUrl } from '../config';
+import { getPrimaryBookingHref } from '../config';
 import { StarOrnament } from './StarOrnament';
 
 const BIOMARKERS = [
@@ -247,13 +247,11 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ item }) => {
       {/* Bottom CTA ("Saiba mais" glowing reveal on hover, always accessible) */}
       <div className="mt-6 pt-3 border-t border-gold/10 flex items-center justify-between">
         <a
-          href={getWhatsAppUrl({ assunto: item.whatsappTopic })}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={getPrimaryBookingHref(item.id)}
           data-cursor="interactive"
           className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-gold-light transition-all duration-300 lg:opacity-75 lg:group-hover:opacity-100"
         >
-          <span>Saiba mais pelo WhatsApp</span>
+          <span>Agendar ou entrar na lista</span>
           <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </a>
         <StarOrnament size={12} pulse={false} className="text-gold/50 group-hover:text-gold-light transition-colors" />

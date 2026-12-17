@@ -1,11 +1,14 @@
+// ============================================================================
+// Sincronização em tempo real da Landing Page com `clinic_settings`
+// Todos os CTAs principais da landing passam a levar para `/agendar`, e o CRM
+// + estado `agenda_aberta` refletem a configuração salva no painel da médica.
+// ============================================================================
+
+import { loadLocalDb } from './lib/clinicApi';
+
 export type ModoLancamento = 'prelancamento' | 'ativo';
 
 export interface SiteConfig {
-  /**
-   * Altere apenas este campo para alternar toda a página entre:
-   * - 'prelancamento': lista de espera e "CRM-MS em emissão"
-   * - 'ativo': agendamento aberto e "CRM-MS {CRM_NUMERO}"
-   */
   MODO: ModoLancamento;
   CRM_NUMERO: string;
   WHATSAPP_NUMBER: string;
@@ -13,26 +16,50 @@ export interface SiteConfig {
   INSTAGRAM_HANDLE: string;
 }
 
+function readLiveSettings() {
+  try {
+    return loadLocalDb().settings;
+  } catch {
+    return null;
+  }
+}
+
 export const SITE_CONFIG: SiteConfig = {
   MODO: 'prelancamento',
-  CRM_NUMERO: '00000',
+  CRM_NUMERO: '',
   WHATSAPP_NUMBER: '5567996256393',
   INSTAGRAM_URL: 'https://www.instagram.com/laisjokacia/',
   INSTAGRAM_HANDLE: '@laisjokacia',
 };
 
-export const isPreLancamento = (): boolean => SITE_CONFIG.MODO === 'prelancamento';
+export const isPreLancamento = (): boolean => {
+  const live = readLiveSettings();
+  if (live) return !live.agenda_aberta;
+  return SITE_CONFIG.MODO === 'prelancamento';
+};
 
-export const getCrmDisplay = (): string =>
-  isPreLancamento() ? 'CRM-MS em emissão' : `CRM-MS ${SITE_CONFIG.CRM_NUMERO}`;
+export const getCrmDisplay = (): string => {
+  const live = readLiveSettings();
+  const crm = live?.crm_numero?.trim() || SITE_CONFIG.CRM_NUMERO.trim();
+  const uf = live?.crm_uf || 'MS';
+  if (!crm || crm === '00000') return `CRM-${uf} em emissão`;
+  return `CRM-${uf} ${crm}`;
+};
 
 export const getPrimaryCtaLabel = (variant: 'long' | 'short' = 'long'): string => {
   if (isPreLancamento()) {
     return variant === 'short'
       ? 'Entrar na lista de espera'
-      : 'Quero ser avisada quando as consultas abrirem';
+      : 'Entrar na lista de espera';
   }
   return 'Agendar minha consulta';
+};
+
+export const getPrimaryBookingHref = (topic?: string): string => {
+  if (topic) {
+    return `/agendar?motivo=${encodeURIComponent(topic)}`;
+  }
+  return '/agendar';
 };
 
 export const getHeroBadgeLabel = (): string =>
@@ -44,7 +71,9 @@ export const getWhatsAppUrl = (customContext?: {
   objetivo?: string;
   assunto?: string;
 }): string => {
-  const base = `https://wa.me/${SITE_CONFIG.WHATSAPP_NUMBER}`;
+  const live = readLiveSettings();
+  const phone = live?.whatsapp_number || SITE_CONFIG.WHATSAPP_NUMBER;
+  const base = `https://wa.me/${phone.replace(/\D/g, '')}`;
 
   if (customContext?.nome) {
     const linhas = [

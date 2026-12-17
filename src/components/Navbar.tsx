@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion';
 import { Menu, X, ArrowUpRight } from 'lucide-react';
 import { CONTENT } from '../content';
-import { getPrimaryCtaLabel, getWhatsAppUrl } from '../config';
+import { getPrimaryBookingHref, getPrimaryCtaLabel } from '../config';
+import { Link } from '../lib/router';
 import { MagneticButton } from './MagneticButton';
 
 export const Navbar: React.FC = () => {
@@ -128,9 +129,15 @@ export const Navbar: React.FC = () => {
             })}
           </nav>
 
-          {/* Desktop CTA */}
-          <div className="hidden lg:block">
-            <MagneticButton href={getWhatsAppUrl()} size="sm" strength={0.18}>
+          {/* Desktop CTA & Access Links */}
+          <div className="hidden lg:flex items-center gap-4">
+            <Link
+              to="/paciente/entrar"
+              className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-mutedDark hover:text-gold-light transition-colors"
+            >
+              Área do Paciente
+            </Link>
+            <MagneticButton href={getPrimaryBookingHref()} external={false} size="sm" strength={0.18}>
               <span>{getPrimaryCtaLabel('short')}</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </MagneticButton>
@@ -176,10 +183,19 @@ export const Navbar: React.FC = () => {
             </nav>
 
             <div className="space-y-4">
-              <MagneticButton href={getWhatsAppUrl()} size="md" className="w-full">
+              <MagneticButton href={getPrimaryBookingHref()} external={false} size="md" className="w-full">
                 <span>{getPrimaryCtaLabel('short')}</span>
                 <ArrowUpRight className="h-4 w-4" />
               </MagneticButton>
+              <div className="flex items-center justify-center gap-4 text-xs uppercase tracking-[0.16em] text-gold/80">
+                <Link to="/paciente/entrar" onClick={() => setMobileMenuOpen(false)}>
+                  Área do Paciente
+                </Link>
+                <span>·</span>
+                <Link to="/painel/entrar" onClick={() => setMobileMenuOpen(false)}>
+                  Painel Médico
+                </Link>
+              </div>
               <p className="text-center text-xs tracking-[0.2em] uppercase text-ink-mutedDark">
                 {CONTENT.brand.role} · {CONTENT.brand.city}
               </p>
