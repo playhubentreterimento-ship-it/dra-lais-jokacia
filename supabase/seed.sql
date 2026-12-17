@@ -238,9 +238,12 @@ VALUES
   )
 ON CONFLICT (id) DO NOTHING;
 
--- 8. Lista de espera de demonstração
+-- 8. Lista de espera de demonstração (só insere se ainda estiver vazia)
 INSERT INTO public.waitlist (full_name, whatsapp, email, seeking_care, preferred_modality, status)
-VALUES
-  ('Fernanda Oliveira Lima', '5567999112233', 'fernanda.lima@exemplo.com.br', 'Saúde hormonal e cansaço persistente', 'presencial', 'aguardando'),
-  ('Juliana Costa Martins', '5567999445566', 'juliana.martins@exemplo.com.br', 'Emagrecimento com saúde e revisão de exames', 'online', 'aguardando'),
-  ('Patrícia Gomes Ribeiro', '5567999778899', NULL, 'Revisão de suplementação e tireoide', 'a_definir', 'contatado');
+SELECT * FROM (
+  VALUES
+    ('Fernanda Oliveira Lima', '5567999112233', 'fernanda.lima@exemplo.com.br', 'Saúde hormonal e cansaço persistente', 'presencial'::public.consult_modality, 'aguardando'),
+    ('Juliana Costa Martins', '5567999445566', 'juliana.martins@exemplo.com.br', 'Emagrecimento com saúde e revisão de exames', 'online'::public.consult_modality, 'aguardando'),
+    ('Patrícia Gomes Ribeiro', '5567999778899', NULL, 'Revisão de suplementação e tireoide', 'a_definir'::public.consult_modality, 'contatado')
+) AS demo_wl(full_name, whatsapp, email, seeking_care, preferred_modality, status)
+WHERE NOT EXISTS (SELECT 1 FROM public.waitlist LIMIT 1);
