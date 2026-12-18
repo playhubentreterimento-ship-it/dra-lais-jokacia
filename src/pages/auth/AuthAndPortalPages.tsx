@@ -280,6 +280,7 @@ export const PatientLoginPage: React.FC = () => {
     isSupabaseConfigured ? '' : 'mariana.demo@exemplo.com.br'
   );
   const [otpSent, setOtpSent] = useState(false);
+  const [showCodeField, setShowCodeField] = useState(false);
   const [demoCode, setDemoCode] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -386,64 +387,75 @@ export const PatientLoginPage: React.FC = () => {
           </form>
         ) : (
           <div className="mt-6 space-y-5">
-            <div className="rounded-2xl border border-gold/30 bg-gold/10 p-4 text-center space-y-1.5">
-              <p className="text-sm font-semibold text-gold-light">
-                Link mágico enviado para {email}
+            <div className="rounded-2xl border border-gold/30 bg-gold/10 p-5 text-center space-y-2">
+              <p className="text-base font-serif text-gold-light">
+                Link mágico enviado para o seu e-mail
               </p>
-              <p className="text-xs leading-relaxed text-ink-mutedDark">
-                Abra seu e-mail e <strong>clique no botão/link de acesso</strong> para entrar
-                diretamente sem senha. Caso seu e-mail também traga um código numérico, você pode
-                digitá-lo abaixo:
+              <p className="text-xs leading-relaxed text-ink-light">
+                Enviamos um acesso seguro para <strong>{email}</strong>. Abra sua caixa de entrada
+                (ou Spam) e clique em <strong>“Sign in”</strong> para abrir suas consultas com 1
+                toque — não precisa de senha.
               </p>
             </div>
 
-            <form onSubmit={handleVerifyCode} className="space-y-4">
-              {demoCode && (
-                <div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs text-center text-gold-light">
-                  Código enviado (modo demonstração): <strong>{demoCode}</strong>
+            {demoCode || showCodeField ? (
+              <form onSubmit={handleVerifyCode} className="space-y-4">
+                {demoCode && (
+                  <div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs text-center text-gold-light">
+                    Código enviado (modo demonstração): <strong>{demoCode}</strong>
+                  </div>
+                )}
+                <div>
+                  <label
+                    htmlFor="pat-otp"
+                    className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
+                  >
+                    Código numérico recebido por e-mail
+                  </label>
+                  <input
+                    id="pat-otp"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\s+/g, ''))}
+                    placeholder="6 dígitos"
+                    className="w-full text-center tracking-[0.35em] font-mono text-xl rounded-xl border border-gold/30 bg-noir/90 px-4 py-3 text-gold-light focus:border-gold focus:outline-none"
+                  />
                 </div>
-              )}
-              <div>
-                <label
-                  htmlFor="pat-otp"
-                  className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
+
+                {error && <p className="text-xs text-rose-soft text-center">{error}</p>}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-gold-shimmer px-6 py-3 text-xs font-semibold uppercase tracking-cta text-noir shadow-gold-glow"
                 >
-                  Ou digite o código numérico (se exibido no e-mail)
-                </label>
-                <input
-                  id="pat-otp"
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\s+/g, ''))}
-                  placeholder="6 a 8 dígitos"
-                  className="w-full text-center tracking-[0.35em] font-mono text-xl rounded-xl border border-gold/30 bg-noir/90 px-4 py-3 text-gold-light focus:border-gold focus:outline-none"
-                />
-              </div>
-
-              {error && <p className="text-xs text-rose-soft text-center">{error}</p>}
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-gold-shimmer px-6 py-3 text-xs font-semibold uppercase tracking-cta text-noir shadow-gold-glow"
-              >
-                <span>{busy ? 'Entrando...' : 'Validar código e acessar'}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-
+                  <span>{busy ? 'Entrando...' : 'Validar código e acessar'}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </form>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setOtpSent(false);
-                  setError('');
-                }}
-                className="w-full text-center text-xs text-ink-mutedDark hover:text-gold-light underline"
+                onClick={() => setShowCodeField(true)}
+                className="w-full rounded-full border border-gold/25 py-2.5 text-center text-xs text-gold-light hover:bg-gold/10 transition-colors"
               >
-                Usar outro e-mail ou reenviar link
+                Recebi um código numérico e prefiro digitar
               </button>
-            </form>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setOtpSent(false);
+                setShowCodeField(false);
+                setError('');
+              }}
+              className="w-full text-center text-xs text-ink-mutedDark hover:text-gold-light underline"
+            >
+              Trocar e-mail ou reenviar link mágico
+            </button>
           </div>
         )}
       </div>
