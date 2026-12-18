@@ -18,6 +18,10 @@ import {
   CheckCircle2,
   ShieldCheck,
   Plus,
+  Smartphone,
+  QrCode,
+  Trash2,
+  KeyRound,
 } from 'lucide-react';
 import { PanelLayout } from '../../components/panel/PanelLayout';
 import {
@@ -32,7 +36,7 @@ import {
   useToast,
 } from '../../components/ui/primitives';
 import { useRouter } from '../../lib/router';
-import { clinicApi, resetLocalDemoDb } from '../../lib/clinicApi';
+import { authApi, clinicApi, resetLocalDemoDb } from '../../lib/clinicApi';
 import { formatInClinicTz } from '../../lib/timezone';
 import { whatsAppAdapter } from '../../lib/messaging';
 import type { ConfirmationMode, WaitlistEntry } from '../../types/domain';
@@ -565,6 +569,8 @@ export const SettingsPage: React.FC = () => {
 
         {/* ABA 3: EQUIPE (SECRETARIA) & SEGURANÇA 2FA */}
         <TabsContent value="equipe" className="space-y-6">
+          <TwoFactorAndPasswordManager />
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
               onSubmit={handleCreateSecretary}
@@ -721,6 +727,292 @@ const MessageTemplateEditorCard: React.FC<{
         onChange={(e) => setBody(e.target.value)}
         className="w-full rounded-lg border border-[#D8CCBE] bg-white dark:bg-[#191613] px-3 py-2"
       />
+    </div>
+  );
+};
+
+// ----------------------------------------------------------------------------
+// GERENCIADOR DE CHAVES 2FA (ADICIONAR CELULAR DA DRA. LAÍS) & ALTERAÇÃO DE SENHA
+// ----------------------------------------------------------------------------
+const TwoFactorAndPasswordManager: React.FC = () => {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: factors = [] } = useQuery({
+    queryKey: ['panel-mfa-factors'],
+    queryFn: () => authApi.listMfaFactors(),
+  });
+
+  const [deviceLabel, setDeviceLabel] = useState('Celular Dra. Laís');
+  const [pendingEnroll, setPendingEnroll] = useState<{
+    factorId: string;
+    qrCodeSvg: string;
+    secret: string;
+  } | null>(null);
+  const [verifyCode, setVerifyCode] = useState('');
+  const [busy2fa, setBusy2fa] = useState(false);
+
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [busyPwd, setBusyPwd] = useState(false);
+
+  const handleGenerateNewKey = async () => {
+    setBusy2fa(true);
+    try {
+      const res = await authApi.enrollAdditionalMfaDevice(deviceLabel);
+      setPendingEnroll(res);
+      setVerifyCode('');
+      toast({
+        title: 'Nova chave 2FA gerada!',
+        description: 'Escaneie o QR Code no celular da Dra. Laís e confirme os 6 dígitos.',
+      });
+    } catch (err) {
+      toast({
+        variant: 'error',
+        title: 'Erro ao gerar chave 2FA',
+        description: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setBusy2fa(false);
+    }
+  };
+
+  const handleConfirmNewDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingEnroll) return;
+    setBusy2fa(true);
+    try {
+      await authApi.confirmAdditionalMfaDevice(pendingEnroll.factorId, verifyCode);
+      setPendingEnroll(null);
+      setVerifyCode('');
+      await queryClient.invalidateQueries({ queryKey: ['panel-mfa-factors'] });
+      toast({
+        title: 'Celular cadastrado com sucesso!',
+        description: 'O novo dispositivo já está habilitado para entrar no painel.',
+      });
+    } catch (err) {
+      toast({
+        variant: 'error',
+        title: 'Código inválido',
+        description: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setBusy2fa(false);
+    }
+  };
+
+  const handleRemoveDevice = async (factorId: string) => {
+    try {
+      await authApi.removeMfaDevice(factorId);
+      await queryClient.invalidateQueries({ queryKey: ['panel-mfa-factors'] });
+      toast({ title: 'Dispositivo 2FA removido' });
+    } catch (err) {
+      toast({
+        variant: 'error',
+        title: 'Não foi possível remover',
+        description: err instanceof Error ? err.message : '',
+      });
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPwd.trim().length < 6) {
+      toast({ variant: 'error', title: 'A senha deve ter pelo menos 6 caracteres.' });
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      toast({ variant: 'error', title: 'As senhas digitadas não coincidem.' });
+      return;
+    }
+    setBusyPwd(true);
+    try {
+      await authApi.updateStaffPassword(newPwd);
+      setNewPwd('');
+      setConfirmPwd('');
+      toast({ title: 'Senha da conta atualizada com sucesso!' });
+    } catch (err) {
+      toast({
+        variant: 'error',
+        title: 'Erro ao atualizar senha',
+        description: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setBusyPwd(false);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Cadastrar Novo Celular / Chave 2FA */}
+      <div className="lg:col-span-7 rounded-2xl border-2 border-[#D4B98A] bg-white dark:bg-[#171412] p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Smartphone className="h-5 w-5 text-[#A88B5A]" />
+              <h2 className="font-serif text-xl font-medium">
+                Dispositivos 2FA (Cadastrar Celular da Dra. Laís)
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-[#6B5F55] dark:text-[#B8AE9F]">
+              Gere um novo QR Code / Chave 2FA para cadastrar no Google Authenticator ou Authy do
+              celular da Dra. Laís. Você pode manter seu dispositivo e o dela ativos ao mesmo tempo
+              ou remover o seu depois que o dela estiver confirmado.
+            </p>
+          </div>
+          <Badge tone="emerald">
+            <ShieldCheck className="h-3 w-3" />
+            {factors.filter((f) => f.status === 'verified').length} ativo(s)
+          </Badge>
+        </div>
+
+        {/* Lista de dispositivos 2FA atuais */}
+        <div className="space-y-2">
+          {factors.map((f) => (
+            <div
+              key={f.id}
+              className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE0D3] dark:border-gold/15 bg-[#FAF6F0] dark:bg-[#13110F] px-3.5 py-2.5 text-xs"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">{f.friendly_name}</span>
+                  <Badge tone={f.status === 'verified' ? 'emerald' : 'amber'}>
+                    {f.status === 'verified' ? 'Verificado' : 'Pendente'}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-[#6B5F55]">
+                  Criado em {formatInClinicTz(f.created_at, 'dd/MM/yyyy HH:mm')}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleRemoveDevice(f.id)}
+                title="Remover dispositivo autenticador"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#9E3B3B] hover:bg-red-500/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Remover</span>
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Gerar nova chave / QR Code */}
+        {!pendingEnroll ? (
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-[#EFE6DA] dark:border-white/10">
+            <input
+              type="text"
+              value={deviceLabel}
+              onChange={(e) => setDeviceLabel(e.target.value)}
+              placeholder="Nome do aparelho (ex.: iPhone Dra. Laís)"
+              className="flex-1 rounded-xl border border-[#D8CCBE] bg-[#FAF6F0] dark:bg-[#13110F] px-3.5 py-2 text-xs"
+            />
+            <Button type="button" onClick={handleGenerateNewKey} disabled={busy2fa}>
+              <QrCode className="h-4 w-4" />
+              <span>{busy2fa ? 'Gerando...' : 'Gerar Nova Chave 2FA'}</span>
+            </Button>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleConfirmNewDevice}
+            className="rounded-2xl border border-[#D4B98A] bg-[#FBF6EC] dark:bg-[#1E1913] p-4 space-y-3 text-xs"
+          >
+            <p className="font-semibold text-sm">
+              Escaneie no aplicativo autenticador do celular da Dra. Laís:
+            </p>
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              {pendingEnroll.qrCodeSvg && (
+                <div className="rounded-xl bg-white p-2.5 border border-[#E5DACB] shrink-0">
+                  <img
+                    src={pendingEnroll.qrCodeSvg}
+                    alt="Novo QR Code 2FA"
+                    className="h-36 w-36 object-contain"
+                  />
+                </div>
+              )}
+              <div className="space-y-2 flex-1 w-full">
+                <p className="text-[#6B5F55] dark:text-[#B8AE9F]">
+                  Ou digite manualmente esta chave secreta no app autenticador:
+                </p>
+                <div className="rounded-lg border border-[#D8CCBE] bg-white dark:bg-[#141210] px-3 py-2 font-mono text-xs font-bold break-all select-all">
+                  {pendingEnroll.secret}
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">
+                    Código de 6 dígitos gerado no celular dela *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={verifyCode}
+                    onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="000000"
+                    className="w-full rounded-xl border border-[#D8CCBE] bg-white dark:bg-[#141210] px-3 py-2 font-mono text-base tracking-widest"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="panel-outline"
+                onClick={() => setPendingEnroll(null)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" size="sm" disabled={busy2fa}>
+                Confirmar e Ativar Celular
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Alterar Senha Direto no Painel */}
+      <form
+        onSubmit={handleChangePassword}
+        className="lg:col-span-5 rounded-2xl border border-[#E5DACB] dark:border-gold/20 bg-white dark:bg-[#171412] p-5 space-y-3.5 self-start text-xs"
+      >
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-[#A88B5A]" />
+          <h2 className="font-serif text-xl font-medium">Alterar Senha de Acesso</h2>
+        </div>
+        <p className="text-[#6B5F55] dark:text-[#B8AE9F]">
+          Troque a senha atual a qualquer momento (ou use “Esqueci minha senha” na tela de login
+          para redefinir por e-mail).
+        </p>
+        <div>
+          <label className="block font-semibold mb-1">Nova senha *</label>
+          <input
+            type="password"
+            required
+            minLength={6}
+            value={newPwd}
+            onChange={(e) => setNewPwd(e.target.value)}
+            placeholder="Mínimo de 6 caracteres"
+            className="w-full rounded-xl border border-[#D8CCBE] bg-[#FAF6F0] dark:bg-[#13110F] px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold mb-1">Confirmar nova senha *</label>
+          <input
+            type="password"
+            required
+            minLength={6}
+            value={confirmPwd}
+            onChange={(e) => setConfirmPwd(e.target.value)}
+            className="w-full rounded-xl border border-[#D8CCBE] bg-[#FAF6F0] dark:bg-[#13110F] px-3 py-2 text-sm"
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={busyPwd}>
+          <Save className="h-4 w-4" />
+          <span>{busyPwd ? 'Atualizando...' : 'Atualizar Senha'}</span>
+        </Button>
+      </form>
     </div>
   );
 };

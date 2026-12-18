@@ -23,7 +23,7 @@ import { PublicShell } from '../../components/public/PublicShell';
 import { useToast } from '../../components/ui/primitives';
 import { Link, useRouter } from '../../lib/router';
 import { authApi, clinicApi, getCurrentSessionUser } from '../../lib/clinicApi';
-import { isSupabaseConfigured } from '../../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   CLINIC_TIMEZONE_LABEL,
   addCalendarDays,
@@ -40,14 +40,18 @@ import {
 // 1. LOGIN DA MÉDICA E SECRETARIA (`/painel/entrar`) COM 2FA OBRIGATÓRIO PARA ADMIN
 // ----------------------------------------------------------------------------
 export const StaffLoginPage: React.FC = () => {
-  const { navigate } = useRouter();
+  const { navigate, search } = useRouter();
   const { toast } = useToast();
 
   const [email, setEmail] = useState(
     isSupabaseConfigured ? '' : 'dra.lais@dralaisjokacia.com.br'
   );
   const [password, setPassword] = useState(isSupabaseConfigured ? '' : 'Demo@2026');
-  const [step, setStep] = useState<'credentials' | 'two_factor'>('credentials');
+  const [step, setStep] = useState<
+    'credentials' | 'two_factor' | 'forgot_password' | 'reset_sent' | 'update_password'
+  >('credentials');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [mfaQrSvg, setMfaQrSvg] = useState<string | null>(null);
   const [mfaSecret, setMfaSecret] = useState<string | null>(null);
@@ -56,11 +60,79 @@ export const StaffLoginPage: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const isRecoveryRedirect =
+      search.includes('reset=1') ||
+      (typeof window !== 'undefined' && window.location.hash.includes('type=recovery'));
+
+    if (isRecoveryRedirect) {
+      setStep('update_password');
+    }
+
+    if (supabase) {
+      const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          setStep('update_password');
+        }
+      });
+      return () => sub.subscription.unsubscribe();
+    }
+  }, [search]);
+
+  useEffect(() => {
+    if (step === 'update_password') return;
     const existing = getCurrentSessionUser();
     if (existing && (existing.role === 'secretaria' || (existing.role === 'admin' && existing.mfa_verified))) {
       navigate('/painel', { replace: true });
     }
-  }, [navigate]);
+  }, [navigate, step]);
+
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await authApi.requestStaffPasswordReset(email);
+      setStep('reset_sent');
+      toast({
+        title: 'Link de redefinição enviado',
+        description: `Verifique a caixa de entrada de ${email}.`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao solicitar redefinição de senha.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (newPassword.trim().length < 6) {
+      setError('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('A confirmação da senha não confere.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await authApi.updateStaffPassword(newPassword);
+      toast({
+        title: 'Nova senha cadastrada com sucesso!',
+        description: 'Agora entre com sua nova senha.',
+      });
+      setPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setStep('credentials');
+      navigate('/painel/entrar', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar a senha.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,19 +179,145 @@ export const StaffLoginPage: React.FC = () => {
       <div className="mx-auto max-w-md rounded-[28px] border border-gold/25 bg-noir-elevated/95 p-6 sm:p-9 shadow-2xl">
         <div className="text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-gold/35 bg-gold/10 text-gold-light">
-            {step === 'credentials' ? <Lock className="h-5 w-5" /> : <ShieldCheck className="h-6 w-6" />}
+            {step === 'two_factor' ? (
+              <ShieldCheck className="h-6 w-6" />
+            ) : step === 'forgot_password' || step === 'reset_sent' ? (
+              <Mail className="h-5 w-5" />
+            ) : (
+              <Lock className="h-5 w-5" />
+            )}
           </div>
           <h1 className="mt-4 font-serif text-3xl text-ink-light">
-            {step === 'credentials' ? 'Painel Clínico & Gestão' : 'Verificação em Dois Fatores'}
+            {step === 'credentials'
+              ? 'Painel Clínico & Gestão'
+              : step === 'two_factor'
+                ? 'Verificação em Dois Fatores'
+                : step === 'update_password'
+                  ? 'Cadastrar Nova Senha'
+                  : 'Recuperar Senha'}
           </h1>
           <p className="mt-1 text-xs text-ink-mutedDark">
             {step === 'credentials'
               ? 'Acesso exclusivo para a Dra. Laís Jokácia e recepção autorizada.'
-              : 'Para proteção dos dados sensíveis de saúde (LGPD), confirme o código de 6 dígitos do autenticador.'}
+              : step === 'two_factor'
+                ? 'Para proteção dos dados sensíveis de saúde (LGPD), confirme o código de 6 dígitos do autenticador.'
+                : step === 'update_password'
+                  ? 'Defina sua nova senha segura para acessar o painel.'
+                  : 'Enviaremos um link seguro de redefinição para o seu e-mail.'}
           </p>
         </div>
 
-        {step === 'credentials' ? (
+        {step === 'forgot_password' ? (
+          <form onSubmit={handleRequestPasswordReset} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="reset-staff-email"
+                className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
+              >
+                E-mail cadastrado *
+              </label>
+              <input
+                id="reset-staff-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="dra.laisjokacia@gmail.com"
+                className="w-full rounded-xl border border-gold/20 bg-noir/85 px-4 py-3 text-sm text-ink-light focus:border-gold focus:outline-none"
+              />
+            </div>
+
+            {error && <p className="text-xs text-rose-soft">{error}</p>}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-gold-shimmer px-6 py-3 text-xs font-semibold uppercase tracking-cta text-noir shadow-gold-glow"
+            >
+              <span>{busy ? 'Enviando...' : 'Enviar link de redefinição'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setStep('credentials');
+              }}
+              className="w-full text-center text-xs text-ink-mutedDark hover:text-gold-light underline"
+            >
+              Voltar para o login
+            </button>
+          </form>
+        ) : step === 'reset_sent' ? (
+          <div className="mt-6 space-y-4 text-center">
+            <div className="rounded-2xl border border-gold/30 bg-gold/10 p-5 space-y-2">
+              <p className="font-serif text-lg text-gold-light">E-mail de recuperação enviado</p>
+              <p className="text-xs leading-relaxed text-ink-light">
+                Enviamos um link para <strong>{email}</strong>. Abra seu e-mail (verifique também o
+                Spam) e clique no link para cadastrar sua nova senha.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setStep('credentials');
+              }}
+              className="w-full rounded-full border border-gold/30 py-2.5 text-xs font-semibold uppercase tracking-[0.15em] text-gold-light hover:bg-gold/10"
+            >
+              Voltar ao login
+            </button>
+          </div>
+        ) : step === 'update_password' ? (
+          <form onSubmit={handleUpdateRecoveredPassword} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="new-staff-password"
+                className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
+              >
+                Nova senha (mínimo 6 caracteres) *
+              </label>
+              <input
+                id="new-staff-password"
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-gold/20 bg-noir/85 px-4 py-3 text-sm text-ink-light focus:border-gold focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="confirm-staff-password"
+                className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
+              >
+                Confirmar nova senha *
+              </label>
+              <input
+                id="confirm-staff-password"
+                type="password"
+                required
+                minLength={6}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-gold/20 bg-noir/85 px-4 py-3 text-sm text-ink-light focus:border-gold focus:outline-none"
+              />
+            </div>
+
+            {error && <p className="text-xs text-rose-soft">{error}</p>}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-gold-shimmer px-6 py-3 text-xs font-semibold uppercase tracking-cta text-noir shadow-gold-glow"
+            >
+              <span>{busy ? 'Salvando...' : 'Salvar nova senha'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        ) : step === 'credentials' ? (
           <form onSubmit={handleCredentialsSubmit} className="mt-6 space-y-4">
             <div>
               <label
@@ -139,12 +337,24 @@ export const StaffLoginPage: React.FC = () => {
             </div>
 
             <div>
-              <label
-                htmlFor="staff-password"
-                className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
-              >
-                Senha
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="staff-password"
+                  className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light"
+                >
+                  Senha
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setStep('forgot_password');
+                  }}
+                  className="text-[11px] text-gold/90 hover:text-gold-light underline"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
               <input
                 id="staff-password"
                 type="password"

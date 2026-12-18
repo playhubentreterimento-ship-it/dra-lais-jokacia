@@ -355,7 +355,30 @@ export const authApi = {
       let targetFactorId = explicitFactorId;
       if (!targetFactorId) {
         const { data: factors } = await supabase.auth.mfa.listFactors();
-        targetFactorId = factors?.totp?.[0]?.id ?? factors?.all?.[0]?.id;
+        const verifiedFactors = factors?.totp?.filter((f) => f.status === 'verified') ?? [];
+        if (verifiedFactors.length > 1) {
+          // Testa cada celular/autenticador cadastrado para aceitar tanto o seu quanto o da Dra. Laís
+          let verifiedOk = false;
+          for (const factor of verifiedFactors) {
+            const challenge = await supabase.auth.mfa.challenge({ factorId: factor.id });
+            if (challenge.error) continue;
+            const verify = await supabase.auth.mfa.verify({
+              factorId: factor.id,
+              challengeId: challenge.data.id,
+              code: clean,
+            });
+            if (!verify.error) {
+              verifiedOk = true;
+              break;
+            }
+          }
+          if (!verifiedOk) {
+            throw new Error('Código 2FA inválido ou expirado em todos os dispositivos cadastrados.');
+          }
+          targetFactorId = undefined;
+        } else {
+          targetFactorId = verifiedFactors[0]?.id ?? factors?.all?.[0]?.id;
+        }
       }
       if (targetFactorId) {
         const challenge = await supabase.auth.mfa.challenge({ factorId: targetFactorId });
@@ -392,6 +415,126 @@ export const authApi = {
     saveLocalDb(db);
     persistSessionUser(verified);
     return verified;
+  },
+
+  async requestStaffPasswordReset(email: string): Promise<void> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Informe seu e-mail institucional para receber o link de redefinição.');
+    }
+    if (isSupabaseConfigured && supabase) {
+      const redirectTo = `${window.location.origin}/painel/entrar?reset=1`;
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
+  },
+
+  async updateStaffPassword(newPassword: string): Promise<void> {
+    if (newPassword.trim().length < 6) {
+      throw new Error('A nova senha deve ter no mínimo 6 caracteres.');
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.updateUser({ password: newPassword.trim() });
+      if (error) throw new Error(error.message);
+    }
+  },
+
+  async listMfaFactors(): Promise<
+    Array<{ id: string; friendly_name: string; status: string; created_at: string }>
+  > {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (error) throw new Error(error.message);
+      return (data?.all ?? [])
+        .filter((f) => f.factor_type === 'totp')
+        .map((f) => ({
+          id: f.id,
+          friendly_name: f.friendly_name || 'Autenticador TOTP',
+          status: f.status,
+          created_at: f.created_at,
+        }));
+    }
+    return [
+      {
+        id: 'demo-factor-1',
+        friendly_name: 'Autenticador Principal (Demonstração)',
+        status: 'verified',
+        created_at: new Date().toISOString(),
+      },
+    ];
+  },
+
+  async enrollAdditionalMfaDevice(friendlyName: string): Promise<{
+    factorId: string;
+    qrCodeSvg: string;
+    secret: string;
+  }> {
+    const label = friendlyName.trim() || `Celular Dra. Laís (${new Date().toLocaleDateString('pt-BR')})`;
+    if (isSupabaseConfigured && supabase) {
+      // Limpa eventuais tentativas pendentes não verificadas com mesmo nome
+      const { data: existing } = await supabase.auth.mfa.listFactors();
+      for (const f of existing?.all ?? []) {
+        if (f.status === 'unverified' && f.friendly_name === label) {
+          await supabase.auth.mfa.unenroll({ factorId: f.id });
+        }
+      }
+
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: label,
+      });
+      if (error || !data) {
+        throw new Error(error?.message || 'Não foi possível gerar nova chave 2FA.');
+      }
+      return {
+        factorId: data.id,
+        qrCodeSvg: data.totp.qr_code,
+        secret: data.totp.secret,
+      };
+    }
+
+    return {
+      factorId: `demo-factor-${Date.now()}`,
+      qrCodeSvg: '',
+      secret: 'JBSWY3DPEHPK3PXP',
+    };
+  },
+
+  async confirmAdditionalMfaDevice(factorId: string, code: string): Promise<void> {
+    const clean = code.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(clean)) {
+      throw new Error('Digite os 6 dígitos exibidos no celular recém-cadastrado.');
+    }
+    if (isSupabaseConfigured && supabase) {
+      const challenge = await supabase.auth.mfa.challenge({ factorId });
+      if (challenge.error) throw new Error(challenge.error.message);
+      const verify = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.data.id,
+        code: clean,
+      });
+      if (verify.error) {
+        throw new Error('Código inválido. Confira os 6 dígitos gerados no celular.');
+      }
+    }
+  },
+
+  async removeMfaDevice(factorId: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { data: existing } = await supabase.auth.mfa.listFactors();
+      const verifiedCount = (existing?.totp ?? []).filter((f) => f.status === 'verified').length;
+      const target = (existing?.all ?? []).find((f) => f.id === factorId);
+      if (target?.status === 'verified' && verifiedCount <= 1) {
+        throw new Error(
+          'Cadastre e confirme primeiro o novo celular da Dra. Laís antes de remover o único autenticador ativo.'
+        );
+      }
+      const { error } = await supabase.auth.mfa.unenroll({ factorId });
+      if (error) throw new Error(error.message);
+    }
   },
 
   async requestPatientMagicOtp(email: string): Promise<{ demoCode?: string; sentTo: string }> {

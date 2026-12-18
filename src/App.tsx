@@ -114,9 +114,13 @@ const LandingHomePage: React.FC = () => {
 const AppRoutes: React.FC = () => {
   const { pathname, navigate } = useRouter();
 
-  // Caso o link mágico do Supabase redirecione para a raiz "/" com #access_token ou ?code=
+  // Caso o link mágico ou recuperação de senha do Supabase redirecione para a raiz "/"
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (window.location.hash.includes('type=recovery')) {
+      navigate('/painel/entrar?reset=1', { replace: true });
+      return;
+    }
     const hasAuthCallback =
       window.location.hash.includes('access_token=') ||
       window.location.search.includes('token_hash=') ||
