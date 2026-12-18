@@ -1,18 +1,16 @@
-﻿-- ============================================================================
--- SETUP COMPLETO DE PRODUÇÃO (100% IDEMPOTENTE) — DRA. LAÍS JOKÁCIA
--- Pode rodar quantas vezes quiser no SQL Editor do Supabase sem erro de duplicidade!
+-- SETUP COMPLETO DE PRODUÇÃO (100% UTF-8) — DRA. LAÍS JOKÁCIA
+
 -- ============================================================================
--- ============================================================================
--- Migration 00001: Schema Inicial â€” Sistema de GestÃ£o e Agendamento
--- Dra. LaÃ­s JokÃ¡cia Â· MÃ©dica ClÃ­nica Geral Â· Dourados-MS
--- Fuso horÃ¡rio padrÃ£o de negÃ³cio: America/Campo_Grande (armazenamento em UTC)
+-- Migration 00001: Schema Inicial — Sistema de Gestão e Agendamento
+-- Dra. Laís Jokácia · Médica Clínica Geral · Dourados-MS
+-- Fuso horário padrão de negócio: America/Campo_Grande (armazenamento em UTC)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS "btree_gist";
 
 -- ----------------------------------------------------------------------------
--- 1. ENUMS DE DOMÃNIO
+-- 1. ENUMS DE DOMÍNIO
 -- ----------------------------------------------------------------------------
 DO $$ BEGIN
   CREATE TYPE public.app_role AS ENUM ('admin', 'secretaria', 'paciente');
@@ -46,7 +44,7 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- ----------------------------------------------------------------------------
--- 2. FUNÃ‡ÃƒO UTILITÃRIA DE UPDATED_AT E BLOQUEIO DE EXCLUSÃƒO FÃSICA
+-- 2. FUNÇÃO UTILITÁRIA DE UPDATED_AT E BLOQUEIO DE EXCLUSÃO FÍSICA
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.tg_set_updated_at()
 RETURNS TRIGGER
@@ -63,7 +61,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  RAISE EXCEPTION 'OperaÃ§Ã£o nÃ£o permitida: registros clÃ­nicos e logs de auditoria nÃ£o podem ser apagados definitivamente.';
+  RAISE EXCEPTION 'Operação não permitida: registros clínicos e logs de auditoria não podem ser apagados definitivamente.';
 END;
 $$;
 
@@ -99,15 +97,15 @@ CREATE TABLE IF NOT EXISTS public.user_roles (
 CREATE INDEX IF NOT EXISTS idx_user_roles_user_id ON public.user_roles(user_id);
 
 -- ----------------------------------------------------------------------------
--- 4. CONFIGURAÃ‡Ã•ES DA CLÃNICA (SINGLETON ID = 1)
--- Regra obrigatÃ³ria: agenda_aberta sÃ³ pode ser TRUE se crm_numero estiver preenchido
+-- 4. CONFIGURAÇÕES DA CLÍNICA (SINGLETON ID = 1)
+-- Regra obrigatória: agenda_aberta só pode ser TRUE se crm_numero estiver preenchido
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.clinic_settings (
   id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  doctor_name TEXT NOT NULL DEFAULT 'Dra. LaÃ­s JokÃ¡cia',
-  doctor_title TEXT NOT NULL DEFAULT 'MÃ©dica ClÃ­nica Geral',
+  doctor_name TEXT NOT NULL DEFAULT 'Dra. Laís Jokácia',
+  doctor_title TEXT NOT NULL DEFAULT 'Médica Clínica Geral',
   city_state TEXT NOT NULL DEFAULT 'Dourados-MS',
-  clinic_address TEXT DEFAULT 'Dourados-MS Â· EndereÃ§o enviado na confirmaÃ§Ã£o',
+  clinic_address TEXT DEFAULT 'Dourados-MS · Endereço enviado na confirmação',
   whatsapp_number TEXT NOT NULL DEFAULT '5567996256393',
   instagram_handle TEXT NOT NULL DEFAULT '@laisjokacia',
   instagram_url TEXT NOT NULL DEFAULT 'https://www.instagram.com/laisjokacia/',
@@ -125,8 +123,8 @@ CREATE TABLE IF NOT EXISTS public.clinic_settings (
   presencial_return_days INTEGER NOT NULL DEFAULT 15 CHECK (presencial_return_days BETWEEN 1 AND 60),
   slot_hold_minutes INTEGER NOT NULL DEFAULT 10 CHECK (slot_hold_minutes BETWEEN 3 AND 30),
   privacy_policy_version TEXT NOT NULL DEFAULT '1.0.0',
-  consent_text TEXT NOT NULL DEFAULT 'Autorizo o tratamento dos meus dados pessoais e de contato pela clÃ­nica da Dra. LaÃ­s JokÃ¡cia exclusivamente para agendamento, comunicaÃ§Ã£o assistencial e organizaÃ§Ã£o do meu atendimento mÃ©dico, nos termos da PolÃ­tica de Privacidade (LGPD - Lei 13.709/2018).',
-  cancellation_policy_text TEXT NOT NULL DEFAULT 'RemarcaÃ§Ãµes e cancelamentos podem ser feitos diretamente pelo link da consulta com atÃ© 24 horas de antecedÃªncia. ApÃ³s esse prazo, fale com nossa equipe pelo WhatsApp para avaliarmos o encaixe.',
+  consent_text TEXT NOT NULL DEFAULT 'Autorizo o tratamento dos meus dados pessoais e de contato pela clínica da Dra. Laís Jokácia exclusivamente para agendamento, comunicação assistencial e organização do meu atendimento médico, nos termos da Política de Privacidade (LGPD - Lei 13.709/2018).',
+  cancellation_policy_text TEXT NOT NULL DEFAULT 'Remarcações e cancelamentos podem ser feitos diretamente pelo link da consulta com até 24 horas de antecedência. Após esse prazo, fale com nossa equipe pelo WhatsApp para avaliarmos o encaixe.',
   require_admin_2fa BOOLEAN NOT NULL DEFAULT TRUE,
   updated_by UUID REFERENCES auth.users(id),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -141,7 +139,7 @@ CREATE TRIGGER set_clinic_settings_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.tg_set_updated_at();
 
 -- ----------------------------------------------------------------------------
--- 5. TIPOS DE ATENDIMENTO E DURAÃ‡Ã•ES
+-- 5. TIPOS DE ATENDIMENTO E DURAÇÕES
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.appointment_types (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -164,11 +162,11 @@ CREATE TRIGGER set_appointment_types_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.tg_set_updated_at();
 
 -- ----------------------------------------------------------------------------
--- 6. DISPONIBILIDADE SEMANAL, EXCEÃ‡Ã•ES E FERIADOS
+-- 6. DISPONIBILIDADE SEMANAL, EXCEÇÕES E FERIADOS
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.availability_rules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6), -- 0 = Domingo, 6 = SÃ¡bado
+  day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6), -- 0 = Domingo, 6 = Sábado
   start_time TIME NOT NULL,
   end_time TIME NOT NULL,
   modality public.consult_modality NOT NULL DEFAULT 'ambos' CHECK (modality IN ('online', 'presencial', 'ambos')),
@@ -244,7 +242,7 @@ CREATE TABLE IF NOT EXISTS public.patients (
   cpf_optional TEXT,
   city TEXT DEFAULT 'Dourados-MS',
   tags TEXT[] NOT NULL DEFAULT '{}',
-  internal_notes TEXT, -- ObservaÃ§Ãµes administrativas (nÃ£o clÃ­nicas)
+  internal_notes TEXT, -- Observações administrativas (não clínicas)
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   anonymized_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -299,7 +297,7 @@ CREATE TABLE IF NOT EXISTS public.patient_consents (
 CREATE INDEX IF NOT EXISTS idx_patient_consents_patient ON public.patient_consents(patient_id, accepted_at DESC);
 
 -- ----------------------------------------------------------------------------
--- 8. RESERVA TEMPORÃRIA DE HORÃRIO (10 MINUTOS) & AGENDAMENTOS
+-- 8. RESERVA TEMPORÁRIA DE HORÁRIO (10 MINUTOS) & AGENDAMENTOS
 -- Garantia transacional anti-agendamento duplo com UNIQUE e EXCLUDE GIST
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.slot_holds (
@@ -327,7 +325,7 @@ CREATE TABLE IF NOT EXISTS public.appointments (
   reason_category TEXT NOT NULL CHECK (
     reason_category IN ('emagrecimento', 'hormonal_menopausa', 'checkup_exames', 'medicamentos_suplementos', 'clinica_geral', 'outro', 'retorno')
   ),
-  reason_notes TEXT, -- Campo curto sem dados clÃ­nicos sensÃ­veis extensos
+  reason_notes TEXT, -- Campo curto sem dados clínicos sensíveis extensos
   starts_at TIMESTAMPTZ NOT NULL,
   ends_at TIMESTAMPTZ NOT NULL,
   video_link TEXT,
@@ -357,7 +355,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_appointments_active_start
   ON public.appointments (starts_at)
   WHERE status IN ('solicitada', 'confirmada');
 
--- Impede qualquer sobreposiÃ§Ã£o de intervalo entre agendamentos ativos (solicitada ou confirmada)
+-- Impede qualquer sobreposição de intervalo entre agendamentos ativos (solicitada ou confirmada)
 ALTER TABLE public.appointments
   DROP CONSTRAINT IF EXISTS excl_appointments_no_overlap;
 
@@ -377,8 +375,8 @@ CREATE TRIGGER set_appointments_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.tg_set_updated_at();
 
 -- ----------------------------------------------------------------------------
--- 9. PRONTUÃRIO CLÃNICO, MODELOS POR CASO, VERSÃ•ES, MEDIDAS E ANEXOS
--- Acesso estritamente restrito Ã  role 'admin' (Dra. LaÃ­s)
+-- 9. PRONTUÁRIO CLÍNICO, MODELOS POR CASO, VERSÕES, MEDIDAS E ANEXOS
+-- Acesso estritamente restrito à role 'admin' (Dra. Laís)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.clinical_templates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -459,7 +457,7 @@ CREATE TRIGGER prevent_clinical_versions_delete
   BEFORE DELETE ON public.clinical_record_versions
   FOR EACH ROW EXECUTE FUNCTION public.tg_prevent_hard_delete();
 
--- Trigger automÃ¡tico de versionamento: nenhuma ediÃ§Ã£o sobrescreve em silÃªncio
+-- Trigger automático de versionamento: nenhuma edição sobrescreve em silêncio
 CREATE OR REPLACE FUNCTION public.tg_version_clinical_record()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -471,7 +469,7 @@ BEGIN
     INSERT INTO public.clinical_record_versions (
       record_id, version_number, snapshot, change_summary, edited_by
     ) VALUES (
-      NEW.id, 1, to_jsonb(NEW), 'CriaÃ§Ã£o inicial da ficha clÃ­nica', COALESCE(NEW.created_by, auth.uid())
+      NEW.id, 1, to_jsonb(NEW), 'Criação inicial da ficha clínica', COALESCE(NEW.created_by, auth.uid())
     );
     RETURN NEW;
   ELSIF TG_OP = 'UPDATE' THEN
@@ -483,8 +481,8 @@ BEGIN
       NEW.current_version,
       to_jsonb(NEW),
       CASE
-        WHEN NEW.is_inactive AND NOT OLD.is_inactive THEN 'InativaÃ§Ã£o justificada: ' || COALESCE(NEW.inactivation_reason, '')
-        ELSE 'AtualizaÃ§Ã£o evolutiva da ficha clÃ­nica'
+        WHEN NEW.is_inactive AND NOT OLD.is_inactive THEN 'Inativação justificada: ' || COALESCE(NEW.inactivation_reason, '')
+        ELSE 'Atualização evolutiva da ficha clínica'
       END,
       COALESCE(NEW.updated_by, auth.uid())
     );
@@ -554,7 +552,7 @@ CREATE TRIGGER prevent_attachments_delete
   FOR EACH ROW EXECUTE FUNCTION public.tg_prevent_hard_delete();
 
 -- ----------------------------------------------------------------------------
--- 10. COMUNICAÃ‡ÃƒO, LOGS E AUDITORIA LGPD
+-- 10. COMUNICAÇÃO, LOGS E AUDITORIA LGPD
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.message_templates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -601,7 +599,7 @@ CREATE TRIGGER prevent_audit_log_delete
   BEFORE DELETE OR UPDATE ON public.audit_log
   FOR EACH ROW EXECUTE FUNCTION public.tg_prevent_hard_delete();
 
--- Rate limiting para rotas pÃºblicas (agendamento e lista de espera)
+-- Rate limiting para rotas públicas (agendamento e lista de espera)
 CREATE TABLE IF NOT EXISTS public.public_rate_limits (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   action_key TEXT NOT NULL,
@@ -612,17 +610,18 @@ CREATE TABLE IF NOT EXISTS public.public_rate_limits (
 CREATE INDEX IF NOT EXISTS idx_public_rate_limits_lookup
   ON public.public_rate_limits(action_key, fingerprint, created_at DESC);
 
+
 -- ============================================================================
 -- Migration 00002: Row Level Security (RLS) & Bucket Privado de Exames
 -- Regras estritas:
---   * admin (Dra. LaÃ­s): acesso total + prontuÃ¡rio + anexos + auditoria (exige AAL2 quando MFA ativo)
---   * secretaria: agenda, pacientes, lista de espera e mensagens; NUNCA lÃª clinical_records,
+--   * admin (Dra. Laís): acesso total + prontuário + anexos + auditoria (exige AAL2 quando MFA ativo)
+--   * secretaria: agenda, pacientes, lista de espera e mensagens; NUNCA lê clinical_records,
 --     clinical_record_versions, clinical_templates, measurements, record_attachments nem audit_log.
---   * paciente: lÃª apenas seus prÃ³prios dados e consultas; sem acesso a prontuÃ¡rio na v1.
+--   * paciente: lê apenas seus próprios dados e consultas; sem acesso a prontuário na v1.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 1. FUNÃ‡Ã•ES AUXILIARES DE SEGURANÃ‡A (SECURITY DEFINER)
+-- 1. FUNÇÕES AUXILIARES DE SEGURANÇA (SECURITY DEFINER)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.has_role(target_role public.app_role)
 RETURNS BOOLEAN
@@ -730,7 +729,7 @@ CREATE POLICY "user_roles_manage_admin_only" ON public.user_roles FOR ALL
   WITH CHECK (public.is_admin());
 
 -- ----------------------------------------------------------------------------
--- 4. POLICIES: CONFIGURAÃ‡Ã•ES, TIPOS, DISPONIBILIDADE E FERIADOS
+-- 4. POLICIES: CONFIGURAÇÕES, TIPOS, DISPONIBILIDADE E FERIADOS
 -- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "clinic_settings_select_public" ON public.clinic_settings;
 CREATE POLICY "clinic_settings_select_public" ON public.clinic_settings FOR SELECT
@@ -824,13 +823,13 @@ CREATE POLICY "appointments_update_staff" ON public.appointments FOR UPDATE
   USING (public.is_staff())
   WITH CHECK (public.is_staff());
 
--- slot_holds sÃ³ Ã© acessado via RPCs SECURITY DEFINER (ou visualizaÃ§Ã£o staff)
+-- slot_holds só é acessado via RPCs SECURITY DEFINER (ou visualização staff)
 DROP POLICY IF EXISTS "slot_holds_staff_view" ON public.slot_holds;
 CREATE POLICY "slot_holds_staff_view" ON public.slot_holds FOR SELECT
   USING (public.is_staff());
 
 -- ----------------------------------------------------------------------------
--- 6. POLICIES CLÃNICAS SENSÃVEIS (EXCLUSIVO ADMIN â€” BLOQUEIO TOTAL Ã€ SECRETARIA E PACIENTE)
+-- 6. POLICIES CLÍNICAS SENSÍVEIS (EXCLUSIVO ADMIN — BLOQUEIO TOTAL À SECRETARIA E PACIENTE)
 -- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "clinical_templates_admin_only" ON public.clinical_templates;
 CREATE POLICY "clinical_templates_admin_only" ON public.clinical_templates FOR ALL
@@ -857,7 +856,7 @@ CREATE POLICY "record_attachments_admin_only" ON public.record_attachments FOR A
   WITH CHECK (public.is_admin());
 
 -- ----------------------------------------------------------------------------
--- 7. POLICIES: COMUNICAÃ‡ÃƒO E AUDITORIA
+-- 7. POLICIES: COMUNICAÇÃO E AUDITORIA
 -- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "message_templates_select_staff" ON public.message_templates;
 CREATE POLICY "message_templates_select_staff" ON public.message_templates FOR SELECT
@@ -882,7 +881,7 @@ CREATE POLICY "audit_log_insert_admin_only" ON public.audit_log FOR INSERT
   WITH CHECK (public.is_admin());
 
 -- ----------------------------------------------------------------------------
--- 8. STORAGE PRIVADO PARA EXAMES E ANEXOS CLÃNICOS
+-- 8. STORAGE PRIVADO PARA EXAMES E ANEXOS CLÍNICOS
 -- ----------------------------------------------------------------------------
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
@@ -895,28 +894,25 @@ VALUES (
 ON CONFLICT (id) DO UPDATE SET
   public = FALSE,
   file_size_limit = 15728640,
-  allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-DROP POLICY IF EXISTS "clinical_storage_admin_select" ON storage.objects;
+  allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];DROP POLICY IF EXISTS "clinical_storage_admin_select" ON storage.objects;
 CREATE POLICY "clinical_storage_admin_select" ON storage.objects FOR SELECT
-  USING (bucket_id = 'clinical-attachments' AND public.is_admin());
-DROP POLICY IF EXISTS "clinical_storage_admin_insert" ON storage.objects;
+  USING (bucket_id = 'clinical-attachments' AND public.is_admin());DROP POLICY IF EXISTS "clinical_storage_admin_insert" ON storage.objects;
 CREATE POLICY "clinical_storage_admin_insert" ON storage.objects FOR INSERT
-  WITH CHECK (bucket_id = 'clinical-attachments' AND public.is_admin());
-DROP POLICY IF EXISTS "clinical_storage_admin_update" ON storage.objects;
+  WITH CHECK (bucket_id = 'clinical-attachments' AND public.is_admin());DROP POLICY IF EXISTS "clinical_storage_admin_update" ON storage.objects;
 CREATE POLICY "clinical_storage_admin_update" ON storage.objects FOR UPDATE
   USING (bucket_id = 'clinical-attachments' AND public.is_admin())
   WITH CHECK (bucket_id = 'clinical-attachments' AND public.is_admin());
 
 
 -- ============================================================================
--- Migration 00003: FunÃ§Ãµes RPC Transacionais, CÃ¡lculo de Slots e Feriados
--- Todas as operaÃ§Ãµes de horÃ¡rio usam explicitamente 'America/Campo_Grande'.
+-- Migration 00003: Funções RPC Transacionais, Cálculo de Slots e Feriados
+-- Todas as operações de horário usam explicitamente 'America/Campo_Grande'.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 1. ALGORITMO DE PÃSCOA (MEEUS / JONES / BUTCHER) & FERIADOS NACIONAIS DO ANO
+-- 1. ALGORITMO DE PÁSCOA (MEEUS / JONES / BUTCHER) & FERIADOS NACIONAIS DO ANO
 -- Gera Carnaval, Sexta-feira Santa, Corpus Christi e todos os nacionais do ano.
--- Nenhuma data estadual/municipal fixa fica no cÃ³digo.
+-- Nenhuma data estadual/municipal fixa fica no código.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.calculate_easter_sunday(target_year INTEGER)
 RETURNS DATE
@@ -955,18 +951,18 @@ DECLARE
 BEGIN
   WITH national_days(h_date, h_name) AS (
     VALUES
-      (make_date(target_year, 1, 1),  'ConfraternizaÃ§Ã£o Universal'),
+      (make_date(target_year, 1, 1),  'Confraternização Universal'),
       (easter - INTERVAL '48 days',   'Segunda-feira de Carnaval'),
       (easter - INTERVAL '47 days',   'Carnaval'),
       (easter - INTERVAL '2 days',    'Sexta-feira Santa'),
       (make_date(target_year, 4, 21), 'Tiradentes'),
       (make_date(target_year, 5, 1),  'Dia Mundial do Trabalho'),
       (easter + INTERVAL '60 days',   'Corpus Christi'),
-      (make_date(target_year, 9, 7),  'IndependÃªncia do Brasil'),
+      (make_date(target_year, 9, 7),  'Independência do Brasil'),
       (make_date(target_year, 10, 12),'Nossa Senhora Aparecida'),
       (make_date(target_year, 11, 2), 'Finados'),
-      (make_date(target_year, 11, 15),'ProclamaÃ§Ã£o da RepÃºblica'),
-      (make_date(target_year, 11, 20),'Dia Nacional de Zumbi e da ConsciÃªncia Negra'),
+      (make_date(target_year, 11, 15),'Proclamação da República'),
+      (make_date(target_year, 11, 20),'Dia Nacional de Zumbi e da Consciência Negra'),
       (make_date(target_year, 12, 25),'Natal')
   ),
   upserted AS (
@@ -983,7 +979,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 2. RATE LIMITING PÃšBLICO (AGENDAMENTO E LISTA DE ESPERA)
+-- 2. RATE LIMITING PÚBLICO (AGENDAMENTO E LISTA DE ESPERA)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.enforce_public_rate_limit(
   p_action_key TEXT,
@@ -1019,10 +1015,10 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 3. CÃLCULO DE HORÃRIOS DISPONÃVEIS NO SERVIDOR (America/Campo_Grande)
--- Considera: semana padrÃ£o, exceÃ§Ãµes (bloqueios, fÃ©rias, horÃ¡rios extras),
--- feriados e polÃ­ticas por feriado, consultas ativas, reservas temporÃ¡rias de
--- 10 min, buffer entre consultas, antecedÃªncia mÃ­nima, horizonte mÃ¡ximo e limite diÃ¡rio.
+-- 3. CÁLCULO DE HORÁRIOS DISPONÍVEIS NO SERVIDOR (America/Campo_Grande)
+-- Considera: semana padrão, exceções (bloqueios, férias, horários extras),
+-- feriados e políticas por feriado, consultas ativas, reservas temporárias de
+-- 10 min, buffer entre consultas, antecedência mínima, horizonte máximo e limite diário.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.get_available_slots(
   p_start_date DATE,
@@ -1073,10 +1069,10 @@ BEGIN
     PERFORM public.ensure_national_holidays(EXTRACT(YEAR FROM p_end_date)::INTEGER);
   END IF;
 
-  -- Limpa reservas temporÃ¡rias expiradas
+  -- Limpa reservas temporárias expiradas
   DELETE FROM public.slot_holds WHERE expires_at <= NOW();
 
-  -- Determina duraÃ§Ã£o pelo tipo de atendimento
+  -- Determina duração pelo tipo de atendimento
   SELECT at.duration_minutes
     INTO v_duration_min
     FROM public.appointment_types at
@@ -1098,7 +1094,7 @@ BEGIN
 
   v_day := GREATEST(p_start_date, (NOW() AT TIME ZONE v_tz)::date);
   WHILE v_day <= LEAST(p_end_date, v_max_allowed) LOOP
-    -- Verifica bloqueio de dia inteiro (fÃ©rias, congresso, folga)
+    -- Verifica bloqueio de dia inteiro (férias, congresso, folga)
     IF NOT EXISTS (
       SELECT 1
       FROM public.availability_exceptions ae
@@ -1106,7 +1102,7 @@ BEGIN
         AND ae.full_day = TRUE
         AND v_day BETWEEN ae.start_date AND ae.end_date
     ) THEN
-      -- Conta limite diÃ¡rio de consultas ativas no fuso da clÃ­nica
+      -- Conta limite diário de consultas ativas no fuso da clínica
       SELECT COUNT(*)
         INTO v_daily_booked
         FROM public.appointments a
@@ -1126,21 +1122,21 @@ BEGIN
           v_dow := EXTRACT(DOW FROM v_day)::SMALLINT;
 
           FOR v_win IN
-            -- Caso 1: Feriado com horÃ¡rio especial substitui a grade padrÃ£o do dia
+            -- Caso 1: Feriado com horário especial substitui a grade padrão do dia
             SELECT
               v_holiday.special_start_time AS st,
               v_holiday.special_end_time AS et,
               COALESCE(v_holiday.special_modality, 'ambos'::public.consult_modality) AS mod
             WHERE v_has_holiday AND v_holiday.policy = 'especial'
             UNION ALL
-            -- Caso 2: Dia comum ou feriado com atendimento normal -> usa semana padrÃ£o
+            -- Caso 2: Dia comum ou feriado com atendimento normal -> usa semana padrão
             SELECT ar.start_time AS st, ar.end_time AS et, ar.modality AS mod
             FROM public.availability_rules ar
             WHERE (NOT v_has_holiday OR v_holiday.policy = 'normal')
               AND ar.day_of_week = v_dow
               AND ar.is_active = TRUE
             UNION ALL
-            -- HorÃ¡rios extras abertos manualmente para o dia
+            -- Horários extras abertos manualmente para o dia
             SELECT ae.start_time AS st, ae.end_time AS et, ae.modality AS mod
             FROM public.availability_exceptions ae
             WHERE ae.kind = 'extra'
@@ -1156,7 +1152,7 @@ BEGIN
                 v_cursor_end := v_cursor_start + make_interval(mins => v_duration_min);
 
                 IF v_cursor_start >= v_min_allowed
-                  -- Sem bloqueio parcial de horÃ¡rio
+                  -- Sem bloqueio parcial de horário
                   AND NOT EXISTS (
                     SELECT 1
                     FROM public.availability_exceptions blk
@@ -1169,7 +1165,7 @@ BEGIN
                             '[)'
                           ) && tstzrange(v_cursor_start, v_cursor_end, '[)')
                   )
-                  -- Sem consulta ativa sobreposta (incluindo buffer pÃ³s-consulta)
+                  -- Sem consulta ativa sobreposta (incluindo buffer pós-consulta)
                   AND NOT EXISTS (
                     SELECT 1
                     FROM public.appointments ap
@@ -1181,7 +1177,7 @@ BEGIN
                             '[)'
                           ) && tstzrange(v_cursor_start, v_cursor_end, '[)')
                   )
-                  -- Sem reserva temporÃ¡ria ativa de outro visitante
+                  -- Sem reserva temporária ativa de outro visitante
                   AND NOT EXISTS (
                     SELECT 1
                     FROM public.slot_holds sh
@@ -1212,7 +1208,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 4. RESERVA TEMPORÃRIA DE 10 MINUTOS (create_slot_hold / release_slot_hold)
+-- 4. RESERVA TEMPORÁRIA DE 10 MINUTOS (create_slot_hold / release_slot_hold)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.create_slot_hold(
   p_session_token TEXT,
@@ -1244,7 +1240,7 @@ BEGIN
       AND sh.session_token <> p_session_token
       AND tstzrange(sh.starts_at, sh.ends_at, '[)') && tstzrange(p_starts_at, p_ends_at, '[)')
   ) THEN
-    RAISE EXCEPTION 'Este horÃ¡rio acabou de ser reservado por outro paciente. Por favor, escolha outro horÃ¡rio disponÃ­vel.';
+    RAISE EXCEPTION 'Este horário acabou de ser reservado por outro paciente. Por favor, escolha outro horário disponível.';
   END IF;
 
   SELECT COALESCE(slot_hold_minutes, 10) INTO v_hold_minutes FROM public.clinic_settings WHERE id = 1;
@@ -1273,7 +1269,7 @@ AS $$
 $$;
 
 -- ----------------------------------------------------------------------------
--- 5. SUBMISSÃƒO PÃšBLICA NA LISTA DE ESPERA (agenda_aberta = false)
+-- 5. SUBMISSÃO PÚBLICA NA LISTA DE ESPERA (agenda_aberta = false)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.submit_public_waitlist(
   p_full_name TEXT,
@@ -1293,7 +1289,7 @@ DECLARE
   v_waitlist_id UUID;
 BEGIN
   IF NOT COALESCE(p_consent_accepted, FALSE) THEN
-    RAISE EXCEPTION 'Ã‰ necessÃ¡rio aceitar o termo de consentimento e privacidade (LGPD) para prosseguir.';
+    RAISE EXCEPTION 'É necessário aceitar o termo de consentimento e privacidade (LGPD) para prosseguir.';
   END IF;
 
   PERFORM public.enforce_public_rate_limit('waitlist', p_fingerprint, 5, 15);
@@ -1324,7 +1320,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 6. AGENDAMENTO PÃšBLICO TRANSACIONAL (ANTI-DOUBLE-BOOKING NO SERVIDOR)
+-- 6. AGENDAMENTO PÚBLICO TRANSACIONAL (ANTI-DOUBLE-BOOKING NO SERVIDOR)
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.create_public_booking(
   p_session_token TEXT,
@@ -1353,20 +1349,20 @@ DECLARE
   v_appointment public.appointments%ROWTYPE;
 BEGIN
   IF NOT COALESCE(p_consent_accepted, FALSE) THEN
-    RAISE EXCEPTION 'O aceite do consentimento LGPD Ã© obrigatÃ³rio para concluir a solicitaÃ§Ã£o.';
+    RAISE EXCEPTION 'O aceite do consentimento LGPD é obrigatório para concluir a solicitação.';
   END IF;
 
   PERFORM public.enforce_public_rate_limit('public_booking', p_fingerprint, 6, 15);
 
-  -- Lock transacional por horÃ¡rio para serializar concorrÃªncia simultÃ¢nea
+  -- Lock transacional por horário para serializar concorrência simultânea
   PERFORM pg_advisory_xact_lock(hashtext(p_starts_at::text));
 
   SELECT * INTO v_settings FROM public.clinic_settings WHERE id = 1;
   IF NOT FOUND OR NOT v_settings.agenda_aberta THEN
-    RAISE EXCEPTION 'A agenda pÃºblica ainda nÃ£o estÃ¡ aberta para marcaÃ§Ãµes diretas. Cadastre-se na lista de espera.';
+    RAISE EXCEPTION 'A agenda pública ainda não está aberta para marcações diretas. Cadastre-se na lista de espera.';
   END IF;
 
-  -- Revalida se o slot continua genuinamente disponÃ­vel segundo todas as regras
+  -- Revalida se o slot continua genuinamente disponível segundo todas as regras
   SELECT *
     INTO v_slot
     FROM public.get_available_slots(
@@ -1381,7 +1377,7 @@ BEGIN
    LIMIT 1;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Este horÃ¡rio nÃ£o estÃ¡ mais disponÃ­vel. Por favor, selecione outro horÃ¡rio no calendÃ¡rio.';
+    RAISE EXCEPTION 'Este horário não está mais disponível. Por favor, selecione outro horário no calendário.';
   END IF;
 
   -- Localiza ou cria cadastro do paciente
@@ -1466,8 +1462,8 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 7. GERENCIAMENTO SEGURO DE CONSULTA PELO PACIENTE (TOKEN OU SESSÃƒO)
--- Respeita prazo configurÃ¡vel de cancelamento/remarcaÃ§Ã£o e sem expor prontuÃ¡rio.
+-- 7. GERENCIAMENTO SEGURO DE CONSULTA PELO PACIENTE (TOKEN OU SESSÃO)
+-- Respeita prazo configurável de cancelamento/remarcação e sem expor prontuário.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.get_appointment_by_manage_token(p_manage_token TEXT)
 RETURNS JSONB
@@ -1493,7 +1489,7 @@ BEGIN
   WHERE a.manage_token = p_manage_token;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Link de consulta invÃ¡lido ou expirado.';
+    RAISE EXCEPTION 'Link de consulta inválido ou expirado.';
   END IF;
 
   v_can_modify := v_ap.status IN ('solicitada', 'confirmada')
@@ -1541,15 +1537,15 @@ BEGIN
   SELECT * INTO v_ap FROM public.appointments WHERE manage_token = p_manage_token FOR UPDATE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Consulta nÃ£o localizada.';
+    RAISE EXCEPTION 'Consulta não localizada.';
   END IF;
 
   IF v_ap.status NOT IN ('solicitada', 'confirmada') THEN
-    RAISE EXCEPTION 'Esta consulta nÃ£o pode mais ser alterada online.';
+    RAISE EXCEPTION 'Esta consulta não pode mais ser alterada online.';
   END IF;
 
   IF v_ap.starts_at < NOW() + make_interval(hours => v_settings.cancellation_deadline_hours) THEN
-    RAISE EXCEPTION 'O prazo para alteraÃ§Ã£o online (% horas de antecedÃªncia) jÃ¡ encerrou. Por favor, fale diretamente pelo WhatsApp.', v_settings.cancellation_deadline_hours;
+    RAISE EXCEPTION 'O prazo para alteração online (% horas de antecedência) já encerrou. Por favor, fale diretamente pelo WhatsApp.', v_settings.cancellation_deadline_hours;
   END IF;
 
   IF p_action = 'cancelar' THEN
@@ -1564,7 +1560,7 @@ BEGIN
     RETURN jsonb_build_object('status', v_ap.status, 'id', v_ap.id);
   ELSIF p_action = 'remarcar' THEN
     IF p_new_starts_at IS NULL THEN
-      RAISE EXCEPTION 'Informe o novo horÃ¡rio desejado para remarcar.';
+      RAISE EXCEPTION 'Informe o novo horário desejado para remarcar.';
     END IF;
 
     PERFORM pg_advisory_xact_lock(hashtext(p_new_starts_at::text));
@@ -1583,7 +1579,7 @@ BEGIN
      LIMIT 1;
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'O novo horÃ¡rio escolhido nÃ£o estÃ¡ mais disponÃ­vel.';
+      RAISE EXCEPTION 'O novo horário escolhido não está mais disponível.';
     END IF;
 
     UPDATE public.appointments
@@ -1599,14 +1595,14 @@ BEGIN
 
     RETURN jsonb_build_object('status', v_ap.status, 'starts_at', v_ap.starts_at, 'ends_at', v_ap.ends_at);
   ELSE
-    RAISE EXCEPTION 'AÃ§Ã£o invÃ¡lida.';
+    RAISE EXCEPTION 'Ação inválida.';
   END IF;
 END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 8. CONCLUSÃƒO DE CONSULTA E REGRA AUTOMÃTICA DE RETORNO + AUDITORIA LGPD
--- Presencial: habilita janela automÃ¡tica de 15 dias (configurÃ¡vel).
+-- 8. CONCLUSÃO DE CONSULTA E REGRA AUTOMÁTICA DE RETORNO + AUDITORIA LGPD
+-- Presencial: habilita janela automática de 15 dias (configurável).
 -- Online: habilita retorno apenas se p_offer_online_return = TRUE.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.complete_appointment_with_return_policy(
@@ -1632,7 +1628,7 @@ BEGIN
   SELECT * INTO v_ap FROM public.appointments WHERE id = p_appointment_id FOR UPDATE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Consulta nÃ£o encontrada.';
+    RAISE EXCEPTION 'Consulta não encontrada.';
   END IF;
 
   IF NOT v_ap.is_return THEN
@@ -1658,7 +1654,7 @@ BEGIN
 END;
 $$;
 
--- Auditoria de leitura/ediÃ§Ã£o clÃ­nica e direitos LGPD (exportaÃ§Ã£o e anonimizaÃ§Ã£o)
+-- Auditoria de leitura/edição clínica e direitos LGPD (exportação e anonimização)
 CREATE OR REPLACE FUNCTION public.log_clinical_audit(
   p_action TEXT,
   p_resource_type TEXT,
@@ -1675,7 +1671,7 @@ DECLARE
   v_id UUID;
 BEGIN
   IF NOT public.is_admin() THEN
-    RAISE EXCEPTION 'Somente a mÃ©dica (admin) possui permissÃ£o para acessar e auditar prontuÃ¡rio.';
+    RAISE EXCEPTION 'Somente a médica (admin) possui permissão para acessar e auditar prontuário.';
   END IF;
 
   INSERT INTO public.audit_log (
@@ -1700,7 +1696,7 @@ SET search_path = public
 AS $$
 BEGIN
   IF NOT public.is_admin() THEN
-    RAISE EXCEPTION 'Somente a mÃ©dica administradora pode executar anonimizaÃ§Ã£o LGPD.';
+    RAISE EXCEPTION 'Somente a médica administradora pode executar anonimização LGPD.';
   END IF;
 
   IF length(btrim(COALESCE(p_justification, ''))) < 8 THEN
@@ -1713,7 +1709,7 @@ BEGIN
          whatsapp = '00000000000',
          birth_date = NULL,
          cpf_optional = NULL,
-         internal_notes = 'Dados pessoais anonimizados por solicitaÃ§Ã£o formal LGPD.',
+         internal_notes = 'Dados pessoais anonimizados por solicitação formal LGPD.',
          tags = ARRAY['anonimizado_lgpd'],
          is_active = FALSE,
          anonymized_at = NOW()
@@ -1733,15 +1729,16 @@ BEGIN
 END;
 $$;
 
+
 -- ============================================================================
--- Seed de DemonstraÃ§Ã£o â€” Dra. LaÃ­s JokÃ¡cia (ClÃ­nica Geral Â· Dourados-MS)
--- PadrÃ£o obrigatÃ³rio de lanÃ§amento: agenda_aberta = FALSE e crm_numero = NULL
--- Inclui: tipos de atendimento, semana padrÃ£o hÃ­brida, feriados nacionais por
--- algoritmo, 5 modelos de ficha tÃ©cnica/clÃ­nica, modelos de mensagem (sem dados
--- clÃ­nicos), pacientes fictÃ­cios, lista de espera e consultas de exemplo.
+-- Seed de Demonstração — Dra. Laís Jokácia (Clínica Geral · Dourados-MS)
+-- Padrão obrigatório de lançamento: agenda_aberta = FALSE e crm_numero = NULL
+-- Inclui: tipos de atendimento, semana padrão híbrida, feriados nacionais por
+-- algoritmo, 5 modelos de ficha técnica/clínica, modelos de mensagem (sem dados
+-- clínicos), pacientes fictícios, lista de espera e consultas de exemplo.
 -- ============================================================================
 
--- 1. ConfiguraÃ§Ã£o inicial da clÃ­nica (Modo prÃ©-lanÃ§amento ativo por padrÃ£o)
+-- 1. Configuração inicial da clínica (Modo pré-lançamento ativo por padrão)
 INSERT INTO public.clinic_settings (
   id,
   doctor_name,
@@ -1767,10 +1764,10 @@ INSERT INTO public.clinic_settings (
   require_admin_2fa
 ) VALUES (
   1,
-  'Dra. LaÃ­s JokÃ¡cia',
-  'MÃ©dica ClÃ­nica Geral',
+  'Dra. Laís Jokácia',
+  'Médica Clínica Geral',
   'Dourados-MS',
-  'Centro MÃ©dico Â· Dourados-MS (endereÃ§o completo enviado na confirmaÃ§Ã£o)',
+  'Centro Médico · Dourados-MS (endereço completo enviado na confirmação)',
   '5567996256393',
   '@laisjokacia',
   'https://www.instagram.com/laisjokacia/',
@@ -1791,17 +1788,17 @@ INSERT INTO public.clinic_settings (
 )
 ON CONFLICT (id) DO NOTHING;
 
--- 2. Tipos de atendimento e duraÃ§Ãµes
+-- 2. Tipos de atendimento e durações
 INSERT INTO public.appointment_types (slug, name, description, modality, is_return, duration_minutes, internal_price_cents, sort_order)
 VALUES
   ('primeira_online', 'Consulta Online', 'Atendimento individual por videochamada com escuta detalhada.', 'online', FALSE, 50, NULL, 1),
-  ('primeira_presencial', 'Consulta Presencial (Dourados-MS)', 'Atendimento presencial em consultÃ³rio com anamnese e exame fÃ­sico.', 'presencial', FALSE, 60, NULL, 2),
-  ('avaliar_formato', 'AvaliaÃ§Ã£o de Formato pela Dra. LaÃ­s', 'A Dra. LaÃ­s analisa seu motivo e orienta se o melhor caminho Ã© online ou presencial.', 'a_definir', FALSE, 50, NULL, 3),
-  ('retorno_presencial', 'Retorno Presencial (atÃ© 15 dias)', 'ReavaliaÃ§Ã£o vinculada ao atendimento presencial.', 'presencial', TRUE, 30, 0, 4),
-  ('retorno_online', 'Retorno Online', 'ReavaliaÃ§Ã£o por videochamada quando indicada pela mÃ©dica.', 'online', TRUE, 30, 0, 5)
+  ('primeira_presencial', 'Consulta Presencial (Dourados-MS)', 'Atendimento presencial em consultório com anamnese e exame físico.', 'presencial', FALSE, 60, NULL, 2),
+  ('avaliar_formato', 'Avaliação de Formato pela Dra. Laís', 'A Dra. Laís analisa seu motivo e orienta se o melhor caminho é online ou presencial.', 'a_definir', FALSE, 50, NULL, 3),
+  ('retorno_presencial', 'Retorno Presencial (até 15 dias)', 'Reavaliação vinculada ao atendimento presencial.', 'presencial', TRUE, 30, 0, 4),
+  ('retorno_online', 'Retorno Online', 'Reavaliação por videochamada quando indicada pela médica.', 'online', TRUE, 30, 0, 5)
 ON CONFLICT (slug) DO NOTHING;
 
--- 3. Semana padrÃ£o hÃ­brida (Segunda a Sexta em America/Campo_Grande)
+-- 3. Semana padrão híbrida (Segunda a Sexta em America/Campo_Grande)
 DELETE FROM public.availability_rules;
 INSERT INTO public.availability_rules (day_of_week, start_time, end_time, modality, is_active)
 VALUES
@@ -1816,129 +1813,129 @@ VALUES
   (5, '08:00', '12:00', 'ambos', TRUE),
   (5, '14:00', '17:00', 'online', TRUE);
 
--- 4. Gera feriados nacionais do ano corrente e prÃ³ximo via algoritmo (sem datas locais fixas)
+-- 4. Gera feriados nacionais do ano corrente e próximo via algoritmo (sem datas locais fixas)
 SELECT public.ensure_national_holidays(EXTRACT(YEAR FROM CURRENT_DATE)::INTEGER);
 SELECT public.ensure_national_holidays((EXTRACT(YEAR FROM CURRENT_DATE)::INTEGER) + 1);
 
--- 5. Modelos de Ficha ClÃ­nica e TÃ©cnica por Caso (editÃ¡veis pela mÃ©dica)
+-- 5. Modelos de Ficha Clínica e Técnica por Caso (editáveis pela médica)
 INSERT INTO public.clinical_templates (slug, name, case_category, description, is_system_default, schema_fields)
 VALUES
   (
     'emagrecimento',
-    'Emagrecimento com SaÃºde',
+    'Emagrecimento com Saúde',
     'emagrecimento',
-    'InvestigaÃ§Ã£o metabÃ³lica, saciedade, rotina alimentar, sono e barreiras de constÃ¢ncia.',
+    'Investigação metabólica, saciedade, rotina alimentar, sono e barreiras de constância.',
     TRUE,
     '[
       {"id": "peso_meta_conforto", "label": "Peso de conforto relatado (kg)", "type": "number", "required": false},
-      {"id": "padrao_fome", "label": "PadrÃ£o predominante de fome/saciedade", "type": "select", "options": ["Fome fÃ­sica estruturada", "Beliscos noturnos / cansaÃ§o", "Fome emocional / ansiedade", "Baixa saciedade pÃ³s-refeiÃ§Ã£o"], "required": true},
-      {"id": "tentativas_previas", "label": "EstratÃ©gias e tratamentos anteriores", "type": "textarea", "required": false},
-      {"id": "barreiras_rotina", "label": "Fatores que dificultam a constÃ¢ncia", "type": "multiselect", "options": ["Sono irregular", "Falta de organizaÃ§Ã£o semanal", "Turnos longos de trabalho", "Baixa ingestÃ£o hÃ­drica", "Sedentarismo", "CompulsÃ£o/beliscos"]},
-      {"id": "exames_metabolicos", "label": "Marcadores metabÃ³licos relevantes", "type": "textarea", "required": false}
+      {"id": "padrao_fome", "label": "Padrão predominante de fome/saciedade", "type": "select", "options": ["Fome física estruturada", "Beliscos noturnos / cansaço", "Fome emocional / ansiedade", "Baixa saciedade pós-refeição"], "required": true},
+      {"id": "tentativas_previas", "label": "Estratégias e tratamentos anteriores", "type": "textarea", "required": false},
+      {"id": "barreiras_rotina", "label": "Fatores que dificultam a constância", "type": "multiselect", "options": ["Sono irregular", "Falta de organização semanal", "Turnos longos de trabalho", "Baixa ingestão hídrica", "Sedentarismo", "Compulsão/beliscos"]},
+      {"id": "exames_metabolicos", "label": "Marcadores metabólicos relevantes", "type": "textarea", "required": false}
     ]'::jsonb
   ),
   (
     'hormonal_menopausa',
-    'SaÃºde Hormonal e Menopausa',
+    'Saúde Hormonal e Menopausa',
     'hormonal_menopausa',
-    'Rastreio de climatÃ©rio, menopausa, fogachos, qualidade do sono, humor e saÃºde Ã³ssea/metabÃ³lica.',
+    'Rastreio de climatério, menopausa, fogachos, qualidade do sono, humor e saúde óssea/metabólica.',
     TRUE,
     '[
-      {"id": "fase_reprodutiva", "label": "Fase atual", "type": "select", "options": ["Ciclos regulares", "Irregularidade menstrual / Perimenopausa", "Menopausa confirmada (>12 meses)", "PÃ³s-menopausa tardia", "SaÃºde hormonal masculina"], "required": true},
-      {"id": "data_ultima_menstruacao", "label": "Data da Ãºltima menstruaÃ§Ã£o (se aplicÃ¡vel)", "type": "date", "required": false},
-      {"id": "sintomas_predominantes", "label": "Sintomas relatados", "type": "multiselect", "options": ["Fogachos / calorÃµes", "Sudorese noturna", "InsÃ´nia / despertar precoce", "OscilaÃ§Ã£o de humor / irritabilidade", "Ressecamento / queda de libido", "Fadiga persistente", "NÃ©voa mental"]},
-      {"id": "contraindicacoes_avaliadas", "label": "Rastreio de seguranÃ§a / antecedentes mamÃ¡rios e vasculares", "type": "textarea", "required": true},
+      {"id": "fase_reprodutiva", "label": "Fase atual", "type": "select", "options": ["Ciclos regulares", "Irregularidade menstrual / Perimenopausa", "Menopausa confirmada (>12 meses)", "Pós-menopausa tardia", "Saúde hormonal masculina"], "required": true},
+      {"id": "data_ultima_menstruacao", "label": "Data da última menstruação (se aplicável)", "type": "date", "required": false},
+      {"id": "sintomas_predominantes", "label": "Sintomas relatados", "type": "multiselect", "options": ["Fogachos / calorões", "Sudorese noturna", "Insônia / despertar precoce", "Oscilação de humor / irritabilidade", "Ressecamento / queda de libido", "Fadiga persistente", "Névoa mental"]},
+      {"id": "contraindicacoes_avaliadas", "label": "Rastreio de segurança / antecedentes mamários e vasculares", "type": "textarea", "required": true},
       {"id": "mamografia_preventivo", "label": "Exames preventivos atualizados (anexo/notas)", "type": "attachment", "required": false}
     ]'::jsonb
   ),
   (
     'checkup_exames',
-    'Check-up e InterpretaÃ§Ã£o de Exames',
+    'Check-up e Interpretação de Exames',
     'checkup_exames',
-    'CorrelaÃ§Ã£o clÃ­nica entre sintomas inespecÃ­ficos (cansaÃ§o, queda capilar, indisposiÃ§Ã£o) e biomarcadores.',
+    'Correlação clínica entre sintomas inespecíficos (cansaço, queda capilar, indisposição) e biomarcadores.',
     TRUE,
     '[
-      {"id": "motivo_checkup", "label": "Foco principal do check-up", "type": "select", "options": ["PrevenÃ§Ã£o anual", "InvestigaÃ§Ã£o de cansaÃ§o/fadiga", "Queda de cabelo / unhas", "Risco cardiometabÃ³lico", "PrÃ©-operatÃ³rio / rotina"], "required": true},
+      {"id": "motivo_checkup", "label": "Foco principal do check-up", "type": "select", "options": ["Prevenção anual", "Investigação de cansaço/fadiga", "Queda de cabelo / unhas", "Risco cardiometabólico", "Pré-operatório / rotina"], "required": true},
       {"id": "data_ultimos_exames", "label": "Data da coleta laboratorial analisada", "type": "date", "required": false},
-      {"id": "marcadores_atencao", "label": "Eixos laboratoriais em investigaÃ§Ã£o", "type": "multiselect", "options": ["Perfil fÃ©rrico / Ferritina", "Vitamina D e B12", "FunÃ§Ã£o tireoidiana (TSH/T4L)", "Glicemia / Insulina / HbA1c", "Perfil lipÃ­dico", "FunÃ§Ã£o hepÃ¡tica e renal"]},
-      {"id": "correlacao_clinica", "label": "SÃ­ntese da correlaÃ§Ã£o clÃ­nica x exames", "type": "textarea", "required": true}
+      {"id": "marcadores_atencao", "label": "Eixos laboratoriais em investigação", "type": "multiselect", "options": ["Perfil férrico / Ferritina", "Vitamina D e B12", "Função tireoidiana (TSH/T4L)", "Glicemia / Insulina / HbA1c", "Perfil lipídico", "Função hepática e renal"]},
+      {"id": "correlacao_clinica", "label": "Síntese da correlação clínica x exames", "type": "textarea", "required": true}
     ]'::jsonb
   ),
   (
     'medicamentos_suplementos',
-    'RevisÃ£o de Medicamentos e Suplementos',
+    'Revisão de Medicamentos e Suplementos',
     'medicamentos_suplementos',
-    'ConciliaÃ§Ã£o medicamentosa, rastreio de depleÃ§Ã£o nutricional por uso contÃ­nuo e organizaÃ§Ã£o de horÃ¡rios.',
+    'Conciliação medicamentosa, rastreio de depleção nutricional por uso contínuo e organização de horários.',
     TRUE,
     '[
-      {"id": "lista_uso_continuo", "label": "FÃ¡rmacos de uso contÃ­nuo (dose e horÃ¡rio atual)", "type": "textarea", "required": true},
-      {"id": "suplementos_atuais", "label": "Suplementos/fitoterÃ¡picos por conta prÃ³pria", "type": "textarea", "required": false},
-      {"id": "risco_deplecao", "label": "DepleÃ§Ãµes nutricionais monitoradas", "type": "multiselect", "options": ["Vitamina B12 (ex.: Metformina / IBP)", "MagnÃ©sio e Ferro (ex.: Omeprazol)", "Coenzima Q10 (ex.: Estatinas)", "Complexo B / Zinco", "Sem depleÃ§Ã£o identificada"]},
-      {"id": "grade_horarios_proposta", "label": "OrganizaÃ§Ã£o prÃ¡tica de horÃ¡rios orientada", "type": "textarea", "required": true}
+      {"id": "lista_uso_continuo", "label": "Fármacos de uso contínuo (dose e horário atual)", "type": "textarea", "required": true},
+      {"id": "suplementos_atuais", "label": "Suplementos/fitoterápicos por conta própria", "type": "textarea", "required": false},
+      {"id": "risco_deplecao", "label": "Depleções nutricionais monitoradas", "type": "multiselect", "options": ["Vitamina B12 (ex.: Metformina / IBP)", "Magnésio e Ferro (ex.: Omeprazol)", "Coenzima Q10 (ex.: Estatinas)", "Complexo B / Zinco", "Sem depleção identificada"]},
+      {"id": "grade_horarios_proposta", "label": "Organização prática de horários orientada", "type": "textarea", "required": true}
     ]'::jsonb
   ),
   (
     'clinica_geral',
-    'ClÃ­nica Geral (PadrÃ£o)',
+    'Clínica Geral (Padrão)',
     'clinica_geral',
-    'Anamnese integral em ClÃ­nica Geral com revisÃ£o de sistemas, hÃ¡bitos e plano de cuidado individual.',
+    'Anamnese integral em Clínica Geral com revisão de sistemas, hábitos e plano de cuidado individual.',
     TRUE,
     '[
-      {"id": "revisao_sistemas", "label": "RevisÃ£o de sistemas complementar", "type": "textarea", "required": false},
-      {"id": "exame_fisico_direcionado", "label": "Exame fÃ­sico / observaÃ§Ã£o clÃ­nica", "type": "textarea", "required": false},
-      {"id": "hipoteses_diagnosticas", "label": "HipÃ³teses diagnÃ³sticas", "type": "textarea", "required": true}
+      {"id": "revisao_sistemas", "label": "Revisão de sistemas complementar", "type": "textarea", "required": false},
+      {"id": "exame_fisico_direcionado", "label": "Exame físico / observação clínica", "type": "textarea", "required": false},
+      {"id": "hipoteses_diagnosticas", "label": "Hipóteses diagnósticas", "type": "textarea", "required": true}
     ]'::jsonb
   )
 ON CONFLICT (slug) DO NOTHING;
 
--- 6. Modelos de Mensagem (WhatsApp & E-mail â€” ZERO dados clÃ­nicos por regra LGPD)
+-- 6. Modelos de Mensagem (WhatsApp & E-mail — ZERO dados clínicos por regra LGPD)
 INSERT INTO public.message_templates (slug, name, channel, subject, body)
 VALUES
   (
     'confirmacao',
-    'ConfirmaÃ§Ã£o de Consulta',
+    'Confirmação de Consulta',
     'ambos',
-    'Sua consulta com a Dra. LaÃ­s JokÃ¡cia estÃ¡ confirmada',
-    'OlÃ¡, {{nome}}! Tudo bem? Sua consulta ({{modalidade}}) com a Dra. LaÃ­s JokÃ¡cia estÃ¡ confirmada para {{data}} Ã s {{hora}} (horÃ¡rio de Dourados-MS). VocÃª pode visualizar detalhes ou gerenciar pelo link: {{link_gerenciar}}'
+    'Sua consulta com a Dra. Laís Jokácia está confirmada',
+    'Olá, {{nome}}! Tudo bem? Sua consulta ({{modalidade}}) com a Dra. Laís Jokácia está confirmada para {{data}} às {{hora}} (horário de Dourados-MS). Você pode visualizar detalhes ou gerenciar pelo link: {{link_gerenciar}}'
   ),
   (
     'lembrete_24h',
     'Lembrete 24h antes',
     'ambos',
-    'Lembrete: sua consulta com a Dra. LaÃ­s JokÃ¡cia Ã© amanhÃ£',
-    'OlÃ¡, {{nome}}! Passando para lembrar da sua consulta ({{modalidade}}) com a Dra. LaÃ­s JokÃ¡cia amanhÃ£, {{data}}, Ã s {{hora}} (horÃ¡rio de Campo Grande/Dourados-MS). Caso tenha exames recentes, deixe-os separados. Detalhes: {{link_gerenciar}}'
+    'Lembrete: sua consulta com a Dra. Laís Jokácia é amanhã',
+    'Olá, {{nome}}! Passando para lembrar da sua consulta ({{modalidade}}) com a Dra. Laís Jokácia amanhã, {{data}}, às {{hora}} (horário de Campo Grande/Dourados-MS). Caso tenha exames recentes, deixe-os separados. Detalhes: {{link_gerenciar}}'
   ),
   (
     'lembrete_2h',
     'Lembrete 2h antes',
     'ambos',
-    'Sua consulta comeÃ§a em breve â€” Dra. LaÃ­s JokÃ¡cia',
-    'OlÃ¡, {{nome}}! Sua consulta ({{modalidade}}) com a Dra. LaÃ­s JokÃ¡cia acontece hoje Ã s {{hora}} (fuso MS). Link da sala/detalhes: {{link_video}} Â· Gerenciar: {{link_gerenciar}}'
+    'Sua consulta começa em breve — Dra. Laís Jokácia',
+    'Olá, {{nome}}! Sua consulta ({{modalidade}}) com a Dra. Laís Jokácia acontece hoje às {{hora}} (fuso MS). Link da sala/detalhes: {{link_video}} · Gerenciar: {{link_gerenciar}}'
   ),
   (
     'remarcacao',
-    'Proposta / Aviso de RemarcaÃ§Ã£o',
+    'Proposta / Aviso de Remarcação',
     'ambos',
-    'Ajuste de horÃ¡rio da sua consulta â€” Dra. LaÃ­s JokÃ¡cia',
-    'OlÃ¡, {{nome}}! Precisamos alinhar um novo horÃ¡rio para o seu atendimento com a Dra. LaÃ­s JokÃ¡cia (anteriormente em {{data}} Ã s {{hora}}). Acesse {{link_gerenciar}} para escolher o melhor horÃ¡rio ou responda por aqui.'
+    'Ajuste de horário da sua consulta — Dra. Laís Jokácia',
+    'Olá, {{nome}}! Precisamos alinhar um novo horário para o seu atendimento com a Dra. Laís Jokácia (anteriormente em {{data}} às {{hora}}). Acesse {{link_gerenciar}} para escolher o melhor horário ou responda por aqui.'
   ),
   (
     'cancelamento',
-    'ConfirmaÃ§Ã£o de Cancelamento',
+    'Confirmação de Cancelamento',
     'ambos',
-    'Consulta cancelada â€” Dra. LaÃ­s JokÃ¡cia',
-    'OlÃ¡, {{nome}}. Confirmamos o cancelamento da sua consulta agendada para {{data}} Ã s {{hora}}. Quando desejar reagendar, estaremos Ã  disposiÃ§Ã£o em {{link_gerenciar}}.'
+    'Consulta cancelada — Dra. Laís Jokácia',
+    'Olá, {{nome}}. Confirmamos o cancelamento da sua consulta agendada para {{data}} às {{hora}}. Quando desejar reagendar, estaremos à disposição em {{link_gerenciar}}.'
   ),
   (
     'retorno',
     'Convite para Agendamento de Retorno',
     'ambos',
-    'Retorno disponÃ­vel â€” Dra. LaÃ­s JokÃ¡cia',
-    'OlÃ¡, {{nome}}! Seu retorno com a Dra. LaÃ­s JokÃ¡cia estÃ¡ liberado para acompanhamento. Acesse sua Ã¡rea para escolher o melhor dia e horÃ¡rio: {{link_gerenciar}}'
+    'Retorno disponível — Dra. Laís Jokácia',
+    'Olá, {{nome}}! Seu retorno com a Dra. Laís Jokácia está liberado para acompanhamento. Acesse sua área para escolher o melhor dia e horário: {{link_gerenciar}}'
   )
 ON CONFLICT (slug) DO NOTHING;
 
--- 7. Pacientes fictÃ­cios de demonstraÃ§Ã£o
+-- 7. Pacientes fictícios de demonstração
 INSERT INTO public.patients (id, full_name, email, whatsapp, birth_date, city, tags, internal_notes)
 VALUES
   (
@@ -1949,7 +1946,7 @@ VALUES
     '1984-05-14',
     'Dourados-MS',
     ARRAY['Menopausa', 'Presencial'],
-    'Prefere horÃ¡rios no inÃ­cio da tarde.'
+    'Prefere horários no início da tarde.'
   ),
   (
     '11111111-1111-4111-8111-111111111102',
@@ -1959,7 +1956,7 @@ VALUES
     '1991-09-22',
     'Campo Grande-MS',
     ARRAY['Emagrecimento', 'Online'],
-    'Atendimento online â€” rotina intensa em escritÃ³rio.'
+    'Atendimento online — rotina intensa em escritório.'
   ),
   (
     '11111111-1111-4111-8111-111111111103',
@@ -1973,69 +1970,263 @@ VALUES
   )
 ON CONFLICT (id) DO NOTHING;
 
--- 8. Lista de espera de demonstraÃ§Ã£o (sÃ³ insere se ainda estiver vazia)
+-- 8. Lista de espera de demonstração (só insere se ainda estiver vazia)
 INSERT INTO public.waitlist (full_name, whatsapp, email, seeking_care, preferred_modality, status)
 SELECT * FROM (
   VALUES
-    ('Fernanda Oliveira Lima', '5567999112233', 'fernanda.lima@exemplo.com.br', 'SaÃºde hormonal e cansaÃ§o persistente', 'presencial'::public.consult_modality, 'aguardando'),
-    ('Juliana Costa Martins', '5567999445566', 'juliana.martins@exemplo.com.br', 'Emagrecimento com saÃºde e revisÃ£o de exames', 'online'::public.consult_modality, 'aguardando'),
-    ('PatrÃ­cia Gomes Ribeiro', '5567999778899', NULL, 'RevisÃ£o de suplementaÃ§Ã£o e tireoide', 'a_definir'::public.consult_modality, 'contatado')
+    ('Fernanda Oliveira Lima', '5567999112233', 'fernanda.lima@exemplo.com.br', 'Saúde hormonal e cansaço persistente', 'presencial'::public.consult_modality, 'aguardando'),
+    ('Juliana Costa Martins', '5567999445566', 'juliana.martins@exemplo.com.br', 'Emagrecimento com saúde e revisão de exames', 'online'::public.consult_modality, 'aguardando'),
+    ('Patrícia Gomes Ribeiro', '5567999778899', NULL, 'Revisão de suplementação e tireoide', 'a_definir'::public.consult_modality, 'contatado')
 ) AS demo_wl(full_name, whatsapp, email, seeking_care, preferred_modality, status)
 WHERE NOT EXISTS (SELECT 1 FROM public.waitlist LIMIT 1);
 
 
 -- ============================================================================
--- GRANTS DATA API & BOOTSTRAP AUTOMÁTICO DA PRIMEIRA CONTA ADMIN
+-- CORREÇÃO DE ACENTUAÇÃO UTF-8 EM TODAS AS TABELAS — DRA. LAÍS JOKÁCIA
+-- Rode 1x no SQL Editor do Supabase para corrigir todos os textos com acento.
 -- ============================================================================
-GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.tg_bootstrap_first_admin()
-RETURNS TRIGGER
+-- 1. Configurações da clínica
+UPDATE public.clinic_settings
+SET
+  doctor_name = 'Dra. Laís Jokácia',
+  doctor_title = 'Médica Clínica Geral',
+  city_state = 'Dourados-MS',
+  clinic_address = 'Centro Médico · Dourados-MS (endereço completo enviado na confirmação)',
+  consent_text = 'Autorizo o tratamento dos meus dados pessoais e de contato pela clínica da Dra. Laís Jokácia exclusivamente para agendamento, comunicação assistencial e organização do meu atendimento médico, nos termos da Política de Privacidade (LGPD - Lei 13.709/2018).',
+  cancellation_policy_text = 'Remarcações e cancelamentos podem ser feitos diretamente pelo link da consulta com até 24 horas de antecedência. Após esse prazo, fale com nossa equipe pelo WhatsApp para avaliarmos o encaixe.'
+WHERE id = 1;
+
+-- 2. Tipos de atendimento
+INSERT INTO public.appointment_types (slug, name, description, modality, is_return, duration_minutes, internal_price_cents, sort_order)
+VALUES
+  ('primeira_online', 'Consulta Online', 'Atendimento individual por videochamada com escuta detalhada.', 'online', FALSE, 50, NULL, 1),
+  ('primeira_presencial', 'Consulta Presencial (Dourados-MS)', 'Atendimento presencial em consultório com anamnese e exame físico.', 'presencial', FALSE, 60, NULL, 2),
+  ('avaliar_formato', 'Avaliação de Formato pela Dra. Laís', 'A Dra. Laís analisa seu motivo e orienta se o melhor caminho é online ou presencial.', 'a_definir', FALSE, 50, NULL, 3),
+  ('retorno_presencial', 'Retorno Presencial (até 15 dias)', 'Reavaliação vinculada ao atendimento presencial.', 'presencial', TRUE, 30, 0, 4),
+  ('retorno_online', 'Retorno Online', 'Reavaliação por videochamada quando indicada pela médica.', 'online', TRUE, 30, 0, 5)
+ON CONFLICT (slug) DO UPDATE SET
+  name = EXCLUDED.name,
+  description = EXCLUDED.description;
+
+-- 3. Feriados nacionais gerados por algoritmo (recria os automáticos com acentos perfeitos)
+CREATE OR REPLACE FUNCTION public.ensure_national_holidays(target_year INTEGER)
+RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-BEGIN
-  INSERT INTO public.profiles (id, full_name, email)
-  VALUES (
-    NEW.id,
-    COALESCE(NEW.raw_user_meta_data ->> 'full_name', 'Dra. Laís Jokácia'),
-    COALESCE(NEW.email, '')
-  )
-  ON CONFLICT (id) DO NOTHING;
-
-  IF NOT EXISTS (SELECT 1 FROM public.user_roles WHERE role = 'admin') THEN
-    INSERT INTO public.user_roles (user_id, role)
-    VALUES (NEW.id, 'admin')
-    ON CONFLICT (user_id, role) DO NOTHING;
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS on_auth_user_created_bootstrap ON auth.users;
-CREATE TRIGGER on_auth_user_created_bootstrap
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.tg_bootstrap_first_admin();
-
-DO $$
 DECLARE
-  v_first_user UUID;
+  easter DATE := public.calculate_easter_sunday(target_year);
+  inserted_count INTEGER := 0;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.user_roles WHERE role = 'admin') THEN
-    SELECT id INTO v_first_user FROM auth.users ORDER BY created_at ASC LIMIT 1;
-    IF v_first_user IS NOT NULL THEN
-      INSERT INTO public.profiles (id, full_name, email)
-      SELECT id, COALESCE(raw_user_meta_data ->> 'full_name', 'Dra. Laís Jokácia'), COALESCE(email, '')
-      FROM auth.users WHERE id = v_first_user
-      ON CONFLICT (id) DO NOTHING;
+  WITH national_days(h_date, h_name) AS (
+    VALUES
+      (make_date(target_year, 1, 1),  'Confraternização Universal'),
+      (easter - INTERVAL '48 days',   'Segunda-feira de Carnaval'),
+      (easter - INTERVAL '47 days',   'Carnaval'),
+      (easter - INTERVAL '2 days',    'Sexta-feira Santa'),
+      (make_date(target_year, 4, 21), 'Tiradentes'),
+      (make_date(target_year, 5, 1),  'Dia Mundial do Trabalho'),
+      (easter + INTERVAL '60 days',   'Corpus Christi'),
+      (make_date(target_year, 9, 7),  'Independência do Brasil'),
+      (make_date(target_year, 10, 12),'Nossa Senhora Aparecida'),
+      (make_date(target_year, 11, 2), 'Finados'),
+      (make_date(target_year, 11, 15),'Proclamação da República'),
+      (make_date(target_year, 11, 20),'Dia Nacional de Zumbi e da Consciência Negra'),
+      (make_date(target_year, 12, 25),'Natal')
+  ),
+  upserted AS (
+    INSERT INTO public.holidays (holiday_date, name, scope, source, policy)
+    SELECT h_date::date, h_name, 'nacional', 'algoritmo', 'nao_atender'
+    FROM national_days
+    ON CONFLICT (holiday_date, name) DO NOTHING
+    RETURNING 1
+  )
+  SELECT COUNT(*) INTO inserted_count FROM upserted;
 
-      INSERT INTO public.user_roles (user_id, role)
-      VALUES (v_first_user, 'admin')
-      ON CONFLICT (user_id, role) DO NOTHING;
-    END IF;
-  END IF;
+  RETURN inserted_count;
 END;
 $$;
+
+DELETE FROM public.holidays WHERE source = 'algoritmo';
+SELECT public.ensure_national_holidays(EXTRACT(YEAR FROM CURRENT_DATE)::INTEGER);
+SELECT public.ensure_national_holidays((EXTRACT(YEAR FROM CURRENT_DATE)::INTEGER) + 1);
+
+-- 4. Modelos de Ficha Clínica e Técnica por Caso (UPSERT atualizando nomes, descrições e campos)
+INSERT INTO public.clinical_templates (slug, name, case_category, description, is_system_default, schema_fields)
+VALUES
+  (
+    'emagrecimento',
+    'Emagrecimento com Saúde',
+    'emagrecimento',
+    'Investigação metabólica, saciedade, rotina alimentar, sono e barreiras de constância.',
+    TRUE,
+    '[
+      {"id": "peso_meta_conforto", "label": "Peso de conforto relatado (kg)", "type": "number", "required": false},
+      {"id": "padrao_fome", "label": "Padrão predominante de fome/saciedade", "type": "select", "options": ["Fome física estruturada", "Beliscos noturnos / cansaço", "Fome emocional / ansiedade", "Baixa saciedade pós-refeição"], "required": true},
+      {"id": "tentativas_previas", "label": "Estratégias e tratamentos anteriores", "type": "textarea", "required": false},
+      {"id": "barreiras_rotina", "label": "Fatores que dificultam a constância", "type": "multiselect", "options": ["Sono irregular", "Falta de organização semanal", "Turnos longos de trabalho", "Baixa ingestão hídrica", "Sedentarismo", "Compulsão/beliscos"]},
+      {"id": "exames_metabolicos", "label": "Marcadores metabólicos relevantes", "type": "textarea", "required": false}
+    ]'::jsonb
+  ),
+  (
+    'hormonal_menopausa',
+    'Saúde Hormonal e Menopausa',
+    'hormonal_menopausa',
+    'Rastreio de climatério, menopausa, fogachos, qualidade do sono, humor e saúde óssea/metabólica.',
+    TRUE,
+    '[
+      {"id": "fase_reprodutiva", "label": "Fase atual", "type": "select", "options": ["Ciclos regulares", "Irregularidade menstrual / Perimenopausa", "Menopausa confirmada (>12 meses)", "Pós-menopausa tardia", "Saúde hormonal masculina"], "required": true},
+      {"id": "data_ultima_menstruacao", "label": "Data da última menstruação (se aplicável)", "type": "date", "required": false},
+      {"id": "sintomas_predominantes", "label": "Sintomas relatados", "type": "multiselect", "options": ["Fogachos / calorões", "Sudorese noturna", "Insônia / despertar precoce", "Oscilação de humor / irritabilidade", "Ressecamento / queda de libido", "Fadiga persistente", "Névoa mental"]},
+      {"id": "contraindicacoes_avaliadas", "label": "Rastreio de segurança / antecedentes mamários e vasculares", "type": "textarea", "required": true},
+      {"id": "mamografia_preventivo", "label": "Exames preventivos atualizados (anexo/notas)", "type": "attachment", "required": false}
+    ]'::jsonb
+  ),
+  (
+    'checkup_exames',
+    'Check-up e Interpretação de Exames',
+    'checkup_exames',
+    'Correlação clínica entre sintomas inespecíficos (cansaço, queda capilar, indisposição) e biomarcadores.',
+    TRUE,
+    '[
+      {"id": "motivo_checkup", "label": "Foco principal do check-up", "type": "select", "options": ["Prevenção anual", "Investigação de cansaço/fadiga", "Queda de cabelo / unhas", "Risco cardiometabólico", "Pré-operatório / rotina"], "required": true},
+      {"id": "data_ultimos_exames", "label": "Data da coleta laboratorial analisada", "type": "date", "required": false},
+      {"id": "marcadores_atencao", "label": "Eixos laboratoriais em investigação", "type": "multiselect", "options": ["Perfil férrico / Ferritina", "Vitamina D e B12", "Função tireoidiana (TSH/T4L)", "Glicemia / Insulina / HbA1c", "Perfil lipídico", "Função hepática e renal"]},
+      {"id": "correlacao_clinica", "label": "Síntese da correlação clínica x exames", "type": "textarea", "required": true}
+    ]'::jsonb
+  ),
+  (
+    'medicamentos_suplementos',
+    'Revisão de Medicamentos e Suplementos',
+    'medicamentos_suplementos',
+    'Conciliação medicamentosa, rastreio de depleção nutricional por uso contínuo e organização de horários.',
+    TRUE,
+    '[
+      {"id": "lista_uso_continuo", "label": "Fármacos de uso contínuo (dose e horário atual)", "type": "textarea", "required": true},
+      {"id": "suplementos_atuais", "label": "Suplementos/fitoterápicos por conta própria", "type": "textarea", "required": false},
+      {"id": "risco_deplecao", "label": "Depleções nutricionais monitoradas", "type": "multiselect", "options": ["Vitamina B12 (ex.: Metformina / IBP)", "Magnésio e Ferro (ex.: Omeprazol)", "Coenzima Q10 (ex.: Estatinas)", "Complexo B / Zinco", "Sem depleção identificada"]},
+      {"id": "grade_horarios_proposta", "label": "Organização prática de horários orientada", "type": "textarea", "required": true}
+    ]'::jsonb
+  ),
+  (
+    'clinica_geral',
+    'Clínica Geral (Padrão)',
+    'clinica_geral',
+    'Anamnese integral em Clínica Geral com revisão de sistemas, hábitos e plano de cuidado individual.',
+    TRUE,
+    '[
+      {"id": "revisao_sistemas", "label": "Revisão de sistemas complementar", "type": "textarea", "required": false},
+      {"id": "exame_fisico_direcionado", "label": "Exame físico / observação clínica", "type": "textarea", "required": false},
+      {"id": "hipoteses_diagnosticas", "label": "Hipóteses diagnósticas", "type": "textarea", "required": true}
+    ]'::jsonb
+  )
+ON CONFLICT (slug) DO UPDATE SET
+  name = EXCLUDED.name,
+  description = EXCLUDED.description,
+  schema_fields = EXCLUDED.schema_fields;
+
+-- 5. Modelos de mensagem WhatsApp & E-mail
+INSERT INTO public.message_templates (slug, name, channel, subject, body)
+VALUES
+  (
+    'confirmacao',
+    'Confirmação de Consulta',
+    'ambos',
+    'Sua consulta com a Dra. Laís Jokácia está confirmada',
+    'Olá, {{nome}}! Tudo bem? Sua consulta ({{modalidade}}) com a Dra. Laís Jokácia está confirmada para {{data}} às {{hora}} (horário de Dourados-MS). Você pode visualizar detalhes ou gerenciar pelo link: {{link_gerenciar}}'
+  ),
+  (
+    'lembrete_24h',
+    'Lembrete 24h antes',
+    'ambos',
+    'Lembrete: sua consulta com a Dra. Laís Jokácia é amanhã',
+    'Olá, {{nome}}! Passando para lembrar da sua consulta ({{modalidade}}) com a Dra. Laís Jokácia amanhã, {{data}}, às {{hora}} (horário de Campo Grande/Dourados-MS). Caso tenha exames recentes, deixe-os separados. Detalhes: {{link_gerenciar}}'
+  ),
+  (
+    'lembrete_2h',
+    'Lembrete 2h antes',
+    'ambos',
+    'Sua consulta começa em breve — Dra. Laís Jokácia',
+    'Olá, {{nome}}! Sua consulta ({{modalidade}}) com a Dra. Laís Jokácia acontece hoje às {{hora}} (fuso MS). Link da sala/detalhes: {{link_video}} · Gerenciar: {{link_gerenciar}}'
+  ),
+  (
+    'remarcacao',
+    'Proposta / Aviso de Remarcação',
+    'ambos',
+    'Ajuste de horário da sua consulta — Dra. Laís Jokácia',
+    'Olá, {{nome}}! Precisamos alinhar um novo horário para o seu atendimento com a Dra. Laís Jokácia (anteriormente em {{data}} às {{hora}}). Acesse {{link_gerenciar}} para escolher o melhor horário ou responda por aqui.'
+  ),
+  (
+    'cancelamento',
+    'Confirmação de Cancelamento',
+    'ambos',
+    'Consulta cancelada — Dra. Laís Jokácia',
+    'Olá, {{nome}}. Confirmamos o cancelamento da sua consulta agendada para {{data}} às {{hora}}. Quando desejar reagendar, estaremos à disposição em {{link_gerenciar}}.'
+  ),
+  (
+    'retorno',
+    'Convite para Agendamento de Retorno',
+    'ambos',
+    'Retorno disponível — Dra. Laís Jokácia',
+    'Olá, {{nome}}! Seu retorno com a Dra. Laís Jokácia está liberado para acompanhamento. Acesse sua área para escolher o melhor dia e horário: {{link_gerenciar}}'
+  )
+ON CONFLICT (slug) DO UPDATE SET
+  name = EXCLUDED.name,
+  subject = EXCLUDED.subject,
+  body = EXCLUDED.body;
+
+-- 6. Pacientes e lista de espera de demonstração
+INSERT INTO public.patients (id, full_name, email, whatsapp, birth_date, city, tags, internal_notes)
+VALUES
+  (
+    '11111111-1111-4111-8111-111111111101',
+    'Mariana Albuquerque Souza',
+    'mariana.demo@exemplo.com.br',
+    '5567998123401',
+    '1984-05-14',
+    'Dourados-MS',
+    ARRAY['Menopausa', 'Presencial'],
+    'Prefere horários no início da tarde.'
+  ),
+  (
+    '11111111-1111-4111-8111-111111111102',
+    'Camila Ferreira Mendes',
+    'camila.demo@exemplo.com.br',
+    '5567998123402',
+    '1991-09-22',
+    'Campo Grande-MS',
+    ARRAY['Emagrecimento', 'Online'],
+    'Atendimento online — rotina intensa em escritório.'
+  ),
+  (
+    '11111111-1111-4111-8111-111111111103',
+    'Roberto Carlos Nogueira',
+    'roberto.demo@exemplo.com.br',
+    '5567998123403',
+    '1976-02-08',
+    'Dourados-MS',
+    ARRAY['Check-up', 'Medicamentos'],
+    'Encaminhado por familiar.'
+  )
+ON CONFLICT (id) DO UPDATE SET
+  full_name = EXCLUDED.full_name,
+  internal_notes = EXCLUDED.internal_notes;
+
+UPDATE public.waitlist
+SET seeking_care = 'Saúde hormonal e cansaço persistente'
+WHERE whatsapp = '5567999112233';
+
+UPDATE public.waitlist
+SET seeking_care = 'Emagrecimento com saúde e revisão de exames'
+WHERE whatsapp = '5567999445566';
+
+UPDATE public.waitlist
+SET full_name = 'Patrícia Gomes Ribeiro',
+    seeking_care = 'Revisão de suplementação e tireoide'
+WHERE whatsapp = '5567999778899';
+
+UPDATE public.profiles
+SET full_name = 'Dra. Laís Jokácia'
+WHERE LOWER(email) = 'dra.laisjokacia@gmail.com';
