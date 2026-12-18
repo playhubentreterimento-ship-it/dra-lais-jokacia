@@ -276,7 +276,9 @@ export const PatientLoginPage: React.FC = () => {
   const { navigate } = useRouter();
   const { toast } = useToast();
 
-  const [email, setEmail] = useState('mariana.demo@exemplo.com.br');
+  const [email, setEmail] = useState(
+    isSupabaseConfigured ? '' : 'mariana.demo@exemplo.com.br'
+  );
   const [otpSent, setOtpSent] = useState(false);
   const [demoCode, setDemoCode] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -284,10 +286,15 @@ export const PatientLoginPage: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const existing = getCurrentSessionUser();
-    if (existing?.role === 'paciente') {
-      navigate('/paciente', { replace: true });
-    }
+    let mounted = true;
+    authApi.syncSupabasePatientSession().then((synced) => {
+      if (mounted && synced?.role === 'paciente') {
+        navigate('/paciente', { replace: true });
+      }
+    });
+    return () => {
+      mounted = false;
+    };
   }, [navigate]);
 
   const handleSendLink = async (e: React.FormEvent) => {
@@ -378,42 +385,66 @@ export const PatientLoginPage: React.FC = () => {
             </button>
           </form>
         ) : (
-          <form onSubmit={handleVerifyCode} className="mt-6 space-y-4">
-            {demoCode && (
-              <div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs text-center text-gold-light">
-                Código enviado (modo demonstração): <strong>{demoCode}</strong>
-              </div>
-            )}
-            <div>
-              <label
-                htmlFor="pat-otp"
-                className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
-              >
-                Código recebido por e-mail
-              </label>
-              <input
-                id="pat-otp"
-                type="text"
-                inputMode="numeric"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="6 dígitos"
-                className="w-full text-center tracking-[0.35em] font-mono text-xl rounded-xl border border-gold/30 bg-noir/90 px-4 py-3 text-gold-light focus:border-gold focus:outline-none"
-              />
+          <div className="mt-6 space-y-5">
+            <div className="rounded-2xl border border-gold/30 bg-gold/10 p-4 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-gold-light">
+                Link mágico enviado para {email}
+              </p>
+              <p className="text-xs leading-relaxed text-ink-mutedDark">
+                Abra seu e-mail e <strong>clique no botão/link de acesso</strong> para entrar
+                diretamente sem senha. Caso seu e-mail também traga um código numérico, você pode
+                digitá-lo abaixo:
+              </p>
             </div>
 
-            {error && <p className="text-xs text-rose-soft text-center">{error}</p>}
+            <form onSubmit={handleVerifyCode} className="space-y-4">
+              {demoCode && (
+                <div className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs text-center text-gold-light">
+                  Código enviado (modo demonstração): <strong>{demoCode}</strong>
+                </div>
+              )}
+              <div>
+                <label
+                  htmlFor="pat-otp"
+                  className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-light mb-1.5"
+                >
+                  Ou digite o código numérico (se exibido no e-mail)
+                </label>
+                <input
+                  id="pat-otp"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\s+/g, ''))}
+                  placeholder="6 a 8 dígitos"
+                  className="w-full text-center tracking-[0.35em] font-mono text-xl rounded-xl border border-gold/30 bg-noir/90 px-4 py-3 text-gold-light focus:border-gold focus:outline-none"
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-gold-shimmer px-6 py-3 text-xs font-semibold uppercase tracking-cta text-noir shadow-gold-glow"
-            >
-              <span>{busy ? 'Entrando...' : 'Acessar minhas consultas'}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
+              {error && <p className="text-xs text-rose-soft text-center">{error}</p>}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-gold-shimmer px-6 py-3 text-xs font-semibold uppercase tracking-cta text-noir shadow-gold-glow"
+              >
+                <span>{busy ? 'Entrando...' : 'Validar código e acessar'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpSent(false);
+                  setError('');
+                }}
+                className="w-full text-center text-xs text-ink-mutedDark hover:text-gold-light underline"
+              >
+                Usar outro e-mail ou reenviar link
+              </button>
+            </form>
+          </div>
         )}
       </div>
     </PublicShell>
@@ -429,13 +460,30 @@ export const PatientPortalPage: React.FC = () => {
   const { navigate } = useRouter();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const user = getCurrentSessionUser();
+  const [user, setUser] = useState(() => getCurrentSessionUser());
+  const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    if (!user || user.role !== 'paciente') {
-      navigate('/paciente/entrar', { replace: true });
-    }
-  }, [user, navigate]);
+    let mounted = true;
+    authApi
+      .syncSupabasePatientSession()
+      .then((synced) => {
+        if (!mounted) return;
+        setUser(synced);
+        setCheckingSession(false);
+        if (!synced || synced.role !== 'paciente') {
+          navigate('/paciente/entrar', { replace: true });
+        }
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setCheckingSession(false);
+        navigate('/paciente/entrar', { replace: true });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [navigate]);
 
   const { data: settings } = useQuery({
     queryKey: ['clinic-settings'],
@@ -468,6 +516,16 @@ export const PatientPortalPage: React.FC = () => {
       }),
     enabled: Boolean(returnParent),
   });
+
+  if (checkingSession) {
+    return (
+      <PublicShell backHref="/" backLabel="Site">
+        <div className="mx-auto max-w-md py-20 text-center text-sm text-gold-light">
+          Confirmando seu acesso seguro...
+        </div>
+      </PublicShell>
+    );
+  }
 
   if (!user || user.role !== 'paciente') return null;
 

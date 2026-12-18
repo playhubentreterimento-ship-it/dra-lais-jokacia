@@ -488,6 +488,58 @@ export const authApi = {
     return sessionUser;
   },
 
+  async syncSupabasePatientSession(): Promise<AuthSessionUser | null> {
+    if (!isSupabaseConfigured || !supabase) {
+      return getCurrentSessionUser();
+    }
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tokenHash = params.get('token_hash');
+      const otpType = params.get('type') as 'magiclink' | 'email' | null;
+      const authCode = params.get('code');
+
+      if (tokenHash && otpType) {
+        await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType });
+      } else if (authCode) {
+        await supabase.auth.exchangeCodeForSession(authCode);
+      }
+    }
+
+    const { data } = await supabase.auth.getSession();
+    const authUser = data.session?.user;
+    if (!authUser || !authUser.email) {
+      return getCurrentSessionUser();
+    }
+
+    const cleanEmail = authUser.email.toLowerCase();
+    const { data: pat } = await supabase
+      .from('patients')
+      .select('id, full_name, user_id')
+      .ilike('email', cleanEmail)
+      .maybeSingle();
+
+    if (pat && !pat.user_id) {
+      await supabase.from('patients').update({ user_id: authUser.id }).eq('id', pat.id);
+    }
+
+    const sessionUser: AuthSessionUser = {
+      id: authUser.id,
+      email: cleanEmail,
+      full_name:
+        pat?.full_name ||
+        (authUser.user_metadata?.full_name as string) ||
+        cleanEmail.split('@')[0],
+      role: 'paciente',
+      patient_id: pat?.id ?? null,
+      mfa_enrolled: false,
+      mfa_verified: true,
+      expires_at: Date.now() + 60 * 60 * 1000,
+    };
+    persistSessionUser(sessionUser);
+    return sessionUser;
+  },
+
   async signOut(): Promise<void> {
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();

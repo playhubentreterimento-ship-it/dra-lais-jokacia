@@ -6,6 +6,7 @@ import React, { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Lenis from 'lenis';
 import { RouterProvider, matchRoutePattern, useRouter } from './lib/router';
+import { authApi } from './lib/clinicApi';
 import { ToastProvider } from './components/ui/primitives';
 
 // Landing Page Original
@@ -111,7 +112,23 @@ const LandingHomePage: React.FC = () => {
 };
 
 const AppRoutes: React.FC = () => {
-  const { pathname } = useRouter();
+  const { pathname, navigate } = useRouter();
+
+  // Caso o link mágico do Supabase redirecione para a raiz "/" com #access_token ou ?code=
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hasAuthCallback =
+      window.location.hash.includes('access_token=') ||
+      window.location.search.includes('token_hash=') ||
+      window.location.search.includes('code=');
+    if (hasAuthCallback && (pathname === '/' || pathname === '')) {
+      authApi.syncSupabasePatientSession().then((synced) => {
+        if (synced?.role === 'paciente') {
+          navigate('/paciente', { replace: true });
+        }
+      });
+    }
+  }, [pathname, navigate]);
 
   if (pathname === '/' || pathname === '') {
     return <LandingHomePage />;
