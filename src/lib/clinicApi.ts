@@ -245,7 +245,15 @@ export const authApi = {
         password,
       });
       if (error || !data.user) {
-        throw new Error('Credenciais inválidas. Verifique seu e-mail e senha.');
+        const msg = (error?.message || '').toLowerCase();
+        if (msg.includes('email not confirmed')) {
+          throw new Error(
+            'Este e-mail ainda não foi confirmado no Supabase. Em Authentication -> Users, clique no usuário e marque Confirm Email.'
+          );
+        }
+        throw new Error(
+          'E-mail ou senha incorretos no Supabase. Confira a senha cadastrada em Authentication -> Users.'
+        );
       }
       const { data: roles } = await supabase
         .from('user_roles')
